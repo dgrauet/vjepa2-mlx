@@ -75,9 +75,11 @@ TORCH_HUB_CHECKPOINT_URL: str | None = None
 #: Default split safetensors filename for the single-component encoder.
 ENCODER_FILENAME = "encoder.safetensors"
 
-#: The only weight key whose layout differs between PyTorch and MLX. It is a
-#: Conv2d (image) or Conv3d (video) weight; the transpose is dispatched on ndim.
-CONV_WEIGHT_KEYS = ("patch_embed.proj.weight",)
+#: Conv (patch-embed) weight keys whose layout differs between PyTorch and MLX.
+#: The released ViT-L 2.1 encoder has two (img_temporal_dim_size=1). Conv weights
+#: are detected generically by ``.proj.weight`` + ndim (4/5); Linear ``proj``
+#: weights are ndim 2 and untouched. Listed here for documentation/validation.
+CONV_WEIGHT_KEYS = ("patch_embed.proj.weight", "patch_embed_img.proj.weight")
 
 #: Prefixes that Meta's torch.hub checkpoints commonly wrap the encoder under.
 #: Tried in order; the first prefix that all encoder keys share is stripped.
@@ -91,6 +93,20 @@ _KNOWN_STATE_DICT_PREFIXES = (
 #: Constructor presets for the supported V-JEPA 2.1 encoder variants.
 _VARIANT_BUILDERS = {
     "vit-l-rope": vit_large_rope,
+}
+
+#: Default instantiation kwargs per variant, matching the released checkpoint's
+#: training config. Required so the built module's parameter tree matches the
+#: converted weights (img_temporal_dim_size=1 adds patch_embed_img -> 302 keys;
+#: interpolate_rope=True matches the 384px cool-down). Caller kwargs override.
+_VARIANT_DEFAULT_CONFIG = {
+    "vit-l-rope": dict(
+        img_size=(384, 384),
+        num_frames=64,
+        tubelet_size=2,
+        img_temporal_dim_size=1,
+        interpolate_rope=True,
+    ),
 }
 
 
@@ -188,7 +204,8 @@ def _build_model(variant: str, **config: Any) -> VisionTransformer:
         raise ValueError(
             f"Unknown variant {variant!r}; expected one of {sorted(_VARIANT_BUILDERS)}."
         ) from exc
-    return builder(**config)
+    merged = {**_VARIANT_DEFAULT_CONFIG.get(variant, {}), **config}  # caller overrides
+    return builder(**merged)
 
 
 def from_pretrained(
@@ -238,7 +255,7 @@ def _unwrap_state_dict(state_dict: dict[str, Any]) -> dict[str, Any]:
     """
     # (1) Container dict: pick the sub-dict that looks like an encoder state.
     if state_dict and all(not isinstance(v, mx.array) for v in state_dict.values()):
-        for container_key in ("encoder", "target_encoder", "model", "state_dict"):
+        for container_key in ("ema_encoder", "encoder", "target_encoder", "model", "state_dict"):
             inner = state_dict.get(container_key)
             if isinstance(inner, dict) and inner:
                 state_dict = inner
@@ -270,7 +287,7 @@ def map_torch_state_dict(state_dict: dict[str, Any]) -> dict[str, mx.array]:
     out: dict[str, mx.array] = {}
     for key, value in state_dict.items():
         arr = _to_mx(value)
-        if key in CONV_WEIGHT_KEYS and arr.ndim in (4, 5):
+        if key.endswith(".proj.weight") and arr.ndim in (4, 5):
             arr = _transpose_conv_weight(arr)
         out[key] = arr
     return out
