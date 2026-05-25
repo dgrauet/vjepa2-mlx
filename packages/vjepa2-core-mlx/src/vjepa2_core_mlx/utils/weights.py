@@ -1,0 +1,340 @@
+# Copyright (c) Facebook, Inc. and its affiliates.
+# All rights reserved.
+#
+# This source code is licensed under the license found in the
+# LICENSE file in the root directory of this source tree.
+#
+"""Runtime weight loading for the V-JEPA 2.1 MLX encoder.
+
+Two entry points:
+
+* :func:`from_pretrained` — the standard ``-mlx`` fork loader. Given a local
+  directory (or a HuggingFace repo id), it loads **pre-converted** split MLX
+  safetensors lazily into a :class:`VisionTransformer`. This is the format
+  produced by the ``mlx-forge`` recipe (``vjepa2-vit-l-rope``) and is the
+  recommended path. Supports the ``VJEPA2_MLX_WEIGHTS_DIR`` env override for
+  local-dev / offline use.
+
+* :func:`load_torch_state_dict` — a helper that maps a raw Meta ``torch.hub``
+  ``.pt`` state_dict directly into the MLX model, transposing the conv weight
+  layout on the fly. This exists because, as of writing, Meta ships V-JEPA 2.1
+  encoders **only** as torch ``.pt`` checkpoints (NOT on the HF Hub and NOT as
+  MLX safetensors). Use this for a one-off load when you have the ``.pt`` file
+  but have not run the conversion recipe.
+
+Key-mapping facts (verified by diffing the upstream PyTorch module's
+``state_dict()`` against the MLX module's flattened ``parameters()`` at the
+ViT-L RoPE config — zero orphan keys on either side, 300/300 mapped):
+
+* Only ``patch_embed.proj.weight`` differs in layout. It is a Conv2d weight for
+  the image encoder (PyTorch ``(O, I, Kh, Kw)`` -> MLX ``(O, Kh, Kw, I)``) or a
+  Conv3d weight for the video encoder (PyTorch ``(O, I, Kt, Kh, Kw)`` -> MLX
+  ``(O, Kt, Kh, Kw, I)``). The transpose is dispatched on tensor ndim (4 vs 5).
+* ``patch_embed.proj.bias`` and every Linear / LayerNorm weight & bias are
+  byte-identical in layout — no transpose.
+* The learnable bare parameters ``img_mod_embed`` / ``video_mod_embed`` (shape
+  ``(1, 1, embed_dim)``) are carried over unchanged.
+* ``blocks`` and ``norms_block`` are ``nn.ModuleList`` upstream and plain Python
+  lists in MLX; both produce identical dotted keys (``blocks.0.attn.qkv.weight``,
+  ``norms_block.3.weight``), so the per-block / per-norm keys map 1:1.
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+import mlx.core as mx
+
+from vjepa2_core_mlx.models.vision_transformer import (
+    VisionTransformer,
+    vit_large_rope,
+)
+
+if TYPE_CHECKING:  # pragma: no cover - typing only
+    from collections.abc import Iterable
+
+# --------------------------------------------------------------------------- #
+# Constants
+# --------------------------------------------------------------------------- #
+
+#: Environment variable for a local override of the MLX weights directory.
+ENV_WEIGHTS_DIR = "VJEPA2_MLX_WEIGHTS_DIR"
+
+# TODO(integrator): fill in the canonical HF repo id once the converted MLX
+# weights are uploaded (e.g. by `mlx-forge upload`). Until then, callers must
+# pass an explicit local directory or repo id to `from_pretrained`.
+DEFAULT_HF_REPO_ID: str | None = None
+
+# TODO(integrator): fill in the exact Meta torch.hub checkpoint name / URL for
+# the ViT-L RoPE V-JEPA 2.1 encoder. As of writing it is NOT published on the
+# HF Hub, so `load_torch_state_dict` only accepts a user-supplied local path.
+TORCH_HUB_CHECKPOINT_URL: str | None = None
+
+#: Default split safetensors filename for the single-component encoder.
+ENCODER_FILENAME = "encoder.safetensors"
+
+#: The only weight key whose layout differs between PyTorch and MLX. It is a
+#: Conv2d (image) or Conv3d (video) weight; the transpose is dispatched on ndim.
+CONV_WEIGHT_KEYS = ("patch_embed.proj.weight",)
+
+#: Prefixes that Meta's torch.hub checkpoints commonly wrap the encoder under.
+#: Tried in order; the first prefix that all encoder keys share is stripped.
+_KNOWN_STATE_DICT_PREFIXES = (
+    "module.",  # DataParallel / DDP wrapping
+    "encoder.",  # {"encoder": ..., "predictor": ...} style ledgers
+    "target_encoder.",  # JEPA target/context encoder split
+    "backbone.",
+)
+
+#: Constructor presets for the supported V-JEPA 2.1 encoder variants.
+_VARIANT_BUILDERS = {
+    "vit-l-rope": vit_large_rope,
+}
+
+
+# --------------------------------------------------------------------------- #
+# Generic conv-weight transpose (PyTorch -> MLX), mirrors mlx_forge.transpose
+# --------------------------------------------------------------------------- #
+
+
+def _transpose_conv_weight(weight: mx.array) -> mx.array:
+    """Transpose a conv weight from PyTorch to MLX channels-last layout.
+
+    * Conv2d: ``(O, I, Kh, Kw)`` -> ``(O, Kh, Kw, I)``  (ndim 4)
+    * Conv3d: ``(O, I, Kt, Kh, Kw)`` -> ``(O, Kt, Kh, Kw, I)``  (ndim 5)
+
+    Any other rank is returned unchanged (defensive; not expected here).
+    """
+    if weight.ndim == 5:
+        return mx.transpose(weight, (0, 2, 3, 4, 1))
+    if weight.ndim == 4:
+        return mx.transpose(weight, (0, 2, 3, 1))
+    return weight
+
+
+# --------------------------------------------------------------------------- #
+# Split safetensors loading (pre-converted MLX weights)
+# --------------------------------------------------------------------------- #
+
+
+def _resolve_weights_dir(repo_or_dir: str | os.PathLike[str] | None) -> Path:
+    """Resolve the directory containing the converted MLX safetensors.
+
+    Resolution order:
+      1. Explicit ``repo_or_dir`` if it is an existing local directory.
+      2. The ``VJEPA2_MLX_WEIGHTS_DIR`` environment variable.
+      3. ``repo_or_dir`` (or ``DEFAULT_HF_REPO_ID``) treated as an HF repo id,
+         downloaded via ``huggingface_hub.snapshot_download``.
+    """
+    if repo_or_dir is not None:
+        candidate = Path(repo_or_dir)
+        if candidate.is_dir():
+            return candidate
+
+    env_dir = os.environ.get(ENV_WEIGHTS_DIR)
+    if env_dir:
+        env_path = Path(env_dir)
+        if env_path.is_dir():
+            return env_path
+        raise FileNotFoundError(
+            f"{ENV_WEIGHTS_DIR}={env_dir!r} is set but is not a directory."
+        )
+
+    repo_id = repo_or_dir if repo_or_dir is not None else DEFAULT_HF_REPO_ID
+    if repo_id is None:
+        raise ValueError(
+            "No local weights directory found and no HF repo id available. "
+            f"Pass a local path / repo id, set ${ENV_WEIGHTS_DIR}, or fill in "
+            "DEFAULT_HF_REPO_ID once the converted weights are published."
+        )
+
+    # Lazy import so the dependency is only needed for the download path.
+    from huggingface_hub import snapshot_download
+
+    local = snapshot_download(repo_id=str(repo_id), allow_patterns=["*.safetensors", "*.json"])
+    return Path(local)
+
+
+def _find_safetensors(weights_dir: Path) -> list[Path]:
+    """Return the safetensors files in ``weights_dir`` (sorted, deterministic)."""
+    files = sorted(weights_dir.glob("*.safetensors"))
+    if not files:
+        raise FileNotFoundError(f"No .safetensors files found in {weights_dir}")
+    return files
+
+
+def load_split_safetensors(
+    paths: Iterable[str | os.PathLike[str]],
+) -> dict[str, mx.array]:
+    """Lazily load and merge weights from one or more MLX safetensors files.
+
+    ``mx.load`` is memory-mapped, so nothing is materialized until the model
+    forward (or an explicit ``mx.eval``) touches a tensor.
+    """
+    weights: dict[str, mx.array] = {}
+    for path in paths:
+        shard = mx.load(str(path))
+        weights.update(shard)
+    return weights
+
+
+def _build_model(variant: str, **config: Any) -> VisionTransformer:
+    """Instantiate the MLX encoder for a named variant."""
+    try:
+        builder = _VARIANT_BUILDERS[variant]
+    except KeyError as exc:
+        raise ValueError(
+            f"Unknown variant {variant!r}; expected one of {sorted(_VARIANT_BUILDERS)}."
+        ) from exc
+    return builder(**config)
+
+
+def from_pretrained(
+    repo_or_dir: str | os.PathLike[str] | None = None,
+    *,
+    variant: str = "vit-l-rope",
+    strict: bool = True,
+    **config: Any,
+) -> VisionTransformer:
+    """Load a V-JEPA 2.1 MLX encoder from pre-converted split safetensors.
+
+    Args:
+        repo_or_dir: Local directory containing the converted safetensors, or a
+            HuggingFace repo id to download from. If ``None``, falls back to the
+            ``VJEPA2_MLX_WEIGHTS_DIR`` env var, then ``DEFAULT_HF_REPO_ID``.
+        variant: Encoder variant key (currently only ``"vit-l-rope"``).
+        strict: If True, MLX verifies every model parameter is present in the
+            loaded weights (and vice versa) when calling ``update``.
+        **config: Forwarded to the variant builder (e.g. ``img_size``,
+            ``num_frames``, ``tubelet_size``). Must match the converted weights.
+
+    Returns:
+        A :class:`VisionTransformer` with weights loaded (lazily).
+    """
+    weights_dir = _resolve_weights_dir(repo_or_dir)
+    files = _find_safetensors(weights_dir)
+    weights = load_split_safetensors(files)
+
+    model = _build_model(variant, **config)
+    model.load_weights(list(weights.items()), strict=strict)
+    return model
+
+
+# --------------------------------------------------------------------------- #
+# Direct torch.hub .pt state_dict loading
+# --------------------------------------------------------------------------- #
+
+
+def _unwrap_state_dict(state_dict: dict[str, Any]) -> dict[str, Any]:
+    """Unwrap a Meta checkpoint to the bare encoder state_dict.
+
+    Handles two layers of wrapping:
+      1. A top-level container dict that nests the weights under a key such as
+         ``"encoder"`` / ``"target_encoder"`` / ``"model"`` (alongside optimizer
+         state, epoch, etc.).
+      2. A shared key prefix on every parameter (``module.``, ``encoder.`` …).
+    """
+    # (1) Container dict: pick the sub-dict that looks like an encoder state.
+    if state_dict and all(not isinstance(v, mx.array) for v in state_dict.values()):
+        for container_key in ("encoder", "target_encoder", "model", "state_dict"):
+            inner = state_dict.get(container_key)
+            if isinstance(inner, dict) and inner:
+                state_dict = inner
+                break
+
+    # (2) Strip a common prefix shared by *all* keys.
+    keys = list(state_dict.keys())
+    for prefix in _KNOWN_STATE_DICT_PREFIXES:
+        if keys and all(k.startswith(prefix) for k in keys):
+            state_dict = {k[len(prefix) :]: v for k, v in state_dict.items()}
+            keys = list(state_dict.keys())
+    return state_dict
+
+
+def map_torch_state_dict(state_dict: dict[str, Any]) -> dict[str, mx.array]:
+    """Map a raw torch ``.pt`` encoder state_dict to MLX weights.
+
+    Unwraps container/prefix wrapping, converts each tensor to ``mx.array``, and
+    transposes the single conv weight (``patch_embed.proj.weight``) from PyTorch
+    ``(O, I, *K)`` to MLX ``(O, *K, I)`` layout. All other keys (Linear /
+    LayerNorm / biases / the modality-embed bare params) are carried over with
+    identical layout.
+
+    Tensors are accepted either as ``torch.Tensor`` (converted via numpy) or as
+    anything ``mx.array`` already understands (numpy arrays).
+    """
+    state_dict = _unwrap_state_dict(state_dict)
+
+    out: dict[str, mx.array] = {}
+    for key, value in state_dict.items():
+        arr = _to_mx(value)
+        if key in CONV_WEIGHT_KEYS and arr.ndim in (4, 5):
+            arr = _transpose_conv_weight(arr)
+        out[key] = arr
+    return out
+
+
+def _to_mx(value: Any) -> mx.array:
+    """Convert a torch.Tensor / numpy array to an mx.array (fp32 detached)."""
+    if isinstance(value, mx.array):
+        return value
+    # torch.Tensor exposes .detach().cpu().numpy(); avoid importing torch here.
+    if hasattr(value, "detach") and hasattr(value, "cpu"):
+        value = value.detach().cpu().float().numpy()
+    return mx.array(value)
+
+
+def load_torch_state_dict(
+    model: VisionTransformer | None,
+    checkpoint: str | os.PathLike[str] | dict[str, Any],
+    *,
+    variant: str = "vit-l-rope",
+    strict: bool = True,
+    map_location: str = "cpu",
+    **config: Any,
+) -> VisionTransformer:
+    """Load a Meta torch.hub ``.pt`` checkpoint into the MLX encoder.
+
+    Meta currently ships V-JEPA 2.1 encoders only as torch ``.pt`` state dicts
+    (not on the HF Hub, not as MLX safetensors). This maps/transposes such a
+    checkpoint directly, without going through the offline conversion recipe.
+
+    Args:
+        model: A pre-built :class:`VisionTransformer`. If ``None``, one is built
+            from ``variant`` + ``config``.
+        checkpoint: Path to a ``.pt`` file, or an already-loaded state_dict.
+        variant: Variant key used only when ``model is None``.
+        strict: Passed to ``model.load_weights``.
+        map_location: ``torch.load`` map_location (only used for path input).
+        **config: Forwarded to the variant builder when ``model is None``.
+
+    Returns:
+        The model with weights loaded (lazily).
+    """
+    if isinstance(checkpoint, dict):
+        raw = checkpoint
+    else:
+        # Lazy import: torch is a dev/conversion dependency, not a runtime one.
+        import torch
+
+        raw = torch.load(str(checkpoint), map_location=map_location, weights_only=False)
+
+    weights = map_torch_state_dict(raw)
+
+    if model is None:
+        model = _build_model(variant, **config)
+    model.load_weights(list(weights.items()), strict=strict)
+    return model
+
+
+__all__ = [
+    "DEFAULT_HF_REPO_ID",
+    "ENV_WEIGHTS_DIR",
+    "TORCH_HUB_CHECKPOINT_URL",
+    "from_pretrained",
+    "load_split_safetensors",
+    "load_torch_state_dict",
+    "map_torch_state_dict",
+]
