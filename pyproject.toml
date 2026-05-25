@@ -1,0 +1,64 @@
+[project]
+name = "vjepa2-mlx"
+version = "0.1.0"
+description = "Pure MLX port of V-JEPA 2.1 video/image encoders for Apple Silicon — inference"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+authors = [{ name = "dgrauet" }]
+keywords = ["mlx", "jepa", "v-jepa", "self-supervised", "video", "apple-silicon", "vision-transformer"]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: MacOS",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = [
+    "vjepa2-core-mlx",
+]
+
+[project.optional-dependencies]
+# PyTorch is an OPTIONAL dev dependency — only needed to run parity tests.
+parity = ["torch>=2.2", "numpy"]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.7.0",
+]
+all = ["vjepa2-mlx[parity,dev]"]
+
+[project.urls]
+Homepage = "https://github.com/dgrauet/vjepa2-mlx"
+Repository = "https://github.com/dgrauet/vjepa2-mlx"
+
+[tool.uv.workspace]
+members = ["packages/*"]
+
+[tool.uv.sources]
+vjepa2-core-mlx = { workspace = true }
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "N", "UP", "B", "SIM", "RUF"]
+ignore = [
+    "E501",   # line length (formatter)
+    "N806",   # uppercase tensor-dim vars (B, C, H, W, T, N)
+    "RUF059", # unused unpacked vars (shape destructuring)
+    "SIM108", # ternary
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["vjepa2_core_mlx"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "parity: PyTorch vs MLX numerical parity (requires torch)",
+    "smoke: shape/config/e2e smoke tests (MLX only)",
+]
