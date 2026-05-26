@@ -1,17 +1,21 @@
-"""Real-weight parity: converted MLX safetensors vs upstream PyTorch ema_encoder.
+"""Real-weight functional parity: converted MLX vs upstream PyTorch ema_encoder.
 
-Unlike the random-weight parity tests, this loads the ACTUAL released V-JEPA 2.1
-ViT-L checkpoint and the MLX weights converted from it, and compares encoder
-outputs at the native 384px spatial resolution on both patch-embed paths.
+Loads the ACTUAL released V-JEPA 2.1 ViT-L checkpoint and the MLX weights
+converted from it, then verifies parity across the FULL forward surface of the
+encoder at native 384px on both patch-embed paths:
+
+  * Mode 1 - global features (default output)
+  * Mode 2 - dense features (return_hierarchical=True)
+  * Mode 3 - multi-layer extraction (out_layers=[...])
+  * input variations: image (1 frame), video (4/8 frames), non-square
+
+Uses the released config (n_output_distillation=1 -> only the final hierarchical
+norm is trained; the dense output is (B, N, embed_dim), NOT a 4-level concat).
 
 Gated: requires (a) the upstream PyTorch reference under ``.reference/`` (added
 to sys.path by conftest), (b) the 5GB ``.pt`` checkpoint, and (c) the converted
-MLX safetensors dir. All three are large/local-only, so the test skips cleanly
-when any is absent (it does not run in CI).
-
-Override the default local paths with env vars:
-    VJEPA2_CKPT             -> the Meta .pt checkpoint
-    VJEPA2_MLX_WEIGHTS_DIR  -> the converted safetensors directory
+MLX safetensors dir. Skips cleanly when any is absent (does not run in CI).
+Override default local paths via VJEPA2_CKPT / VJEPA2_MLX_WEIGHTS_DIR.
 """
 
 from __future__ import annotations
@@ -25,13 +29,10 @@ import pytest
 mx = pytest.importorskip("mlx.core")
 torch = pytest.importorskip("torch")
 
-_DEFAULT_CKPT = Path.home() / "Work/.vjepa2-weights/vjepa2_1_vitl_dist_vitG_384.pt"
-_DEFAULT_MLX_DIR = Path.home() / "Work/.vjepa2-weights/vjepa2-vit-l-rope-mlx"
+_CKPT = Path(os.environ.get("VJEPA2_CKPT", Path.home() / "Work/.vjepa2-weights/vjepa2_1_vitl_dist_vitG_384.pt"))
+_MLX_DIR = Path(os.environ.get("VJEPA2_MLX_WEIGHTS_DIR", Path.home() / "Work/.vjepa2-weights/vjepa2-vit-l-rope-mlx"))
 
-_CKPT = Path(os.environ.get("VJEPA2_CKPT", _DEFAULT_CKPT))
-_MLX_DIR = Path(os.environ.get("VJEPA2_MLX_WEIGHTS_DIR", _DEFAULT_MLX_DIR))
-
-# Released ViT-L 2.1 encoder config (use_rope set per side).
+# Released ViT-L 2.1 encoder config (n_output_distillation=1 is the trained one).
 _CFG = dict(
     img_size=(384, 384),
     num_frames=64,
@@ -40,55 +41,92 @@ _CFG = dict(
     img_temporal_dim_size=1,
     interpolate_rope=True,
     use_sdpa=True,
+    n_output_distillation=1,
 )
-
-
-def _have_inputs() -> bool:
-    return _CKPT.exists() and (_MLX_DIR / "encoder.safetensors").exists()
-
+_THRESH = 1e-3
 
 pytestmark = [
     pytest.mark.parity,
-    pytest.mark.skipif(not _have_inputs(), reason="real V-JEPA 2.1 weights not present locally"),
+    pytest.mark.skipif(
+        not (_CKPT.exists() and (_MLX_DIR / "encoder.safetensors").exists()),
+        reason="real V-JEPA 2.1 weights not present locally",
+    ),
 ]
 
 
 @pytest.fixture(scope="module")
-def models():
-    """Build (mlx_model, pt_model) loaded from the real released weights."""
-    from app.vjepa_2_1.models import vision_transformer as ptvt  # via .reference
+def cleaned_state_dict():
+    enc = torch.load(str(_CKPT), map_location="cpu", mmap=True, weights_only=False)["ema_encoder"]
+    return {k.replace("module.", "").replace("backbone.", ""): v for k, v in enc.items()}
 
+
+def _build_pt(cleaned, **extra):
+    from app.vjepa_2_1.models import vision_transformer as ptvt
+
+    p = ptvt.vit_large(use_rope=True, **{**_CFG, **extra})
+    missing, unexpected = p.load_state_dict(cleaned, strict=False)
+    assert not missing and not unexpected, f"missing={missing[:3]} unexpected={unexpected[:3]}"
+    p.train(False)  # inference mode
+    return p
+
+
+def _build_mlx(**extra):
     from vjepa2_core_mlx.utils import weights as mlx_weights
 
-    mlx_model = mlx_weights.from_pretrained(str(_MLX_DIR))  # default config -> 302 keys
-
-    enc = torch.load(str(_CKPT), map_location="cpu", mmap=True, weights_only=False)["ema_encoder"]
-    clean = {k.replace("module.", "").replace("backbone.", ""): v for k, v in enc.items()}
-    pt_model = ptvt.vit_large(use_rope=True, **_CFG)
-    missing, unexpected = pt_model.load_state_dict(clean, strict=False)
-    assert not missing and not unexpected, f"missing={missing[:3]} unexpected={unexpected[:3]}"
-    pt_model.train(False)  # inference mode (equivalent to .eval())
-    return mlx_model, pt_model
+    return mlx_weights.from_pretrained(str(_MLX_DIR), **extra)
 
 
-def _max_abs(mlx_model, pt_model, shape) -> float:
+def _diff(pt_out, mlx_out) -> float:
+    """Max abs diff; handles single-tensor and list (out_layers) outputs."""
+    if isinstance(pt_out, (list, tuple)):
+        return max(
+            float(np.abs(a.numpy() - np.array(b)).max()) for a, b in zip(pt_out, mlx_out)
+        )
+    return float(np.abs(pt_out.numpy() - np.array(mlx_out)).max())
+
+
+def _run(pt_model, mlx_model, shape):
     x = np.random.RandomState(0).randn(*shape).astype("float32")
     with torch.no_grad():
-        pt = pt_model(torch.from_numpy(x)).numpy()
-    ml = np.array(mlx_model(mx.array(x)))
-    assert pt.shape == ml.shape, f"shape PT{pt.shape} != MLX{ml.shape}"
-    return float(np.max(np.abs(pt - ml)))
+        pt_out = pt_model(torch.from_numpy(x))
+    return _diff(pt_out, mlx_model(mx.array(x)))
 
 
-def test_video_path_parity_native_res(models):
-    """Tubelet patch_embed path at native 384px, 8 frames (T'=4)."""
-    mlx_model, pt_model = models
-    d = _max_abs(mlx_model, pt_model, (1, 3, 8, 384, 384))
-    assert d < 1e-3, f"video-path real-weight parity diverges: max_abs={d:.3e}"
+_SHAPES = [
+    ("image-1f", (1, 3, 1, 384, 384)),       # patch_embed_img path
+    ("video-4f", (1, 3, 4, 384, 384)),       # patch_embed (tubelet) path
+    ("video-8f", (1, 3, 8, 384, 384)),
+    ("nonsquare", (1, 3, 4, 256, 384)),       # interpolate_rope non-square
+]
 
 
-def test_image_path_parity_native_res(models):
-    """Single-frame patch_embed_img path at native 384px (T=1)."""
-    mlx_model, pt_model = models
-    d = _max_abs(mlx_model, pt_model, (1, 3, 1, 384, 384))
-    assert d < 1e-3, f"image-path real-weight parity diverges: max_abs={d:.3e}"
+@pytest.fixture(scope="module")
+def default_pair(cleaned_state_dict):
+    return _build_mlx(), _build_pt(cleaned_state_dict)
+
+
+@pytest.mark.parametrize("label,shape", _SHAPES, ids=[s[0] for s in _SHAPES])
+def test_global_features(default_pair, label, shape):
+    mlx_model, pt_model = default_pair
+    d = _run(pt_model, mlx_model, shape)
+    assert d < _THRESH, f"global[{label}] diverges: max_abs={d:.3e}"
+
+
+@pytest.mark.parametrize("label,shape", _SHAPES, ids=[s[0] for s in _SHAPES])
+def test_dense_features(default_pair, label, shape):
+    mlx_model, pt_model = default_pair
+    mlx_model.return_hierarchical = True
+    pt_model.return_hierarchical = True
+    try:
+        d = _run(pt_model, mlx_model, shape)
+    finally:
+        mlx_model.return_hierarchical = False
+        pt_model.return_hierarchical = False
+    assert d < _THRESH, f"dense[{label}] diverges: max_abs={d:.3e}"
+
+
+def test_multilayer_extraction(cleaned_state_dict):
+    mlx_model = _build_mlx(out_layers=[5, 11, 17, 23])
+    pt_model = _build_pt(cleaned_state_dict, out_layers=[5, 11, 17, 23])
+    d = _run(pt_model, mlx_model, (1, 3, 4, 384, 384))
+    assert d < _THRESH, f"out_layers extraction diverges: max_abs={d:.3e}"
