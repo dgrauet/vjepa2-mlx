@@ -210,8 +210,41 @@ def _resolve_weights_dir(repo_or_dir: str | os.PathLike[str] | None) -> Path:
     return Path(local)
 
 
-def _find_safetensors(weights_dir: Path) -> list[Path]:
-    """Return the safetensors files in ``weights_dir`` (sorted, deterministic)."""
+def _find_safetensors(weights_dir: Path, component: str = "encoder") -> list[Path]:
+    """Return the safetensors files for ``component`` in ``weights_dir``.
+
+    Resolution order (first match wins):
+      1. ``split_model.json`` — a component manifest produced by mlx-forge that
+         maps ``{"encoder": "encoder.safetensors", "predictor": ...}``. When
+         present, returns only the file(s) listed for ``component``.
+      2. The canonical single-file name for the component (``ENCODER_FILENAME``
+         = ``encoder.safetensors``).
+      3. Fall back to globbing ALL ``.safetensors`` files in the directory (the
+         legacy behaviour that worked before multi-component directories existed).
+    """
+    import json
+
+    # (1) split_model.json manifest
+    split_json = weights_dir / "split_model.json"
+    if split_json.exists():
+        manifest = json.loads(split_json.read_text())
+        components = manifest.get("components", {})
+        if component in components:
+            fname = components[component]
+            p = weights_dir / fname
+            if not p.exists():
+                raise FileNotFoundError(
+                    f"split_model.json lists {component}={fname!r} but the file"
+                    f" does not exist in {weights_dir}"
+                )
+            return [p]
+
+    # (2) Canonical single-file fallback
+    canonical = weights_dir / ENCODER_FILENAME
+    if canonical.exists():
+        return [canonical]
+
+    # (3) Legacy glob (single-component directory with no manifest)
     files = sorted(weights_dir.glob("*.safetensors"))
     if not files:
         raise FileNotFoundError(f"No .safetensors files found in {weights_dir}")
