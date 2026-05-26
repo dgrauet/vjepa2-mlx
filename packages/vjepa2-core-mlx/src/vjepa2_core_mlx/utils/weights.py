@@ -67,10 +67,12 @@ ENV_WEIGHTS_DIR = "VJEPA2_MLX_WEIGHTS_DIR"
 # pass an explicit local directory or repo id to `from_pretrained`.
 DEFAULT_HF_REPO_ID: str | None = None
 
-# TODO(integrator): fill in the exact Meta torch.hub checkpoint name / URL for
-# the ViT-L RoPE V-JEPA 2.1 encoder. As of writing it is NOT published on the
-# HF Hub, so `load_torch_state_dict` only accepts a user-supplied local path.
-TORCH_HUB_CHECKPOINT_URL: str | None = None
+# Canonical Meta CDN checkpoint for the ViT-L RoPE V-JEPA 2.1 encoder. The
+# released weights ship only here (and via torch.hub) — NOT on the HF Hub.
+# Resolved from src/hub/backbones.py: VJEPA_BASE_URL + ARCH_NAME_MAP entry.
+TORCH_HUB_CHECKPOINT_URL: str | None = (
+    "https://dl.fbaipublicfiles.com/vjepa2/vjepa2_1_vitl_dist_vitG_384.pt"
+)
 
 #: Default split safetensors filename for the single-component encoder.
 ENCODER_FILENAME = "encoder.safetensors"
