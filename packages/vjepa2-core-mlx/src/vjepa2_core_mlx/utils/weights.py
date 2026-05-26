@@ -51,6 +51,10 @@ from vjepa2_core_mlx.models.vision_transformer import (
     VisionTransformer,
     vit_large_rope,
 )
+from vjepa2_core_mlx.models.predictor import (
+    VisionTransformerPredictor,
+    vit_predictor,
+)
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from collections.abc import Iterable
@@ -95,6 +99,34 @@ _KNOWN_STATE_DICT_PREFIXES = (
 #: Constructor presets for the supported V-JEPA 2.1 encoder variants.
 _VARIANT_BUILDERS = {
     "vit-l-rope": vit_large_rope,
+}
+
+#: Constructor presets for the supported V-JEPA 2.1 predictor variants.
+_PREDICTOR_BUILDERS = {
+    "vit-l-rope": vit_predictor,
+}
+
+#: Default instantiation kwargs per predictor variant, matching the released
+#: checkpoint's training config (verified against upstream backbones.py).
+_PREDICTOR_DEFAULT_CONFIG = {
+    "vit-l-rope": dict(
+        img_size=(384, 384),
+        patch_size=16,
+        num_frames=64,
+        tubelet_size=2,
+        embed_dim=1024,
+        predictor_embed_dim=384,
+        teacher_embed_dim=1664,
+        depth=12,
+        num_heads=12,
+        use_mask_tokens=True,
+        num_mask_tokens=8,
+        use_rope=True,
+        interpolate_rope=True,
+        img_temporal_dim_size=1,
+        n_output_distillation=1,
+        return_all_tokens=True,
+    ),
 }
 
 #: Default instantiation kwargs per variant, matching the released checkpoint's
@@ -351,12 +383,155 @@ def load_torch_state_dict(
     return model
 
 
+# --------------------------------------------------------------------------- #
+# Predictor variant builder
+# --------------------------------------------------------------------------- #
+
+
+def _build_predictor(variant: str, **config: Any) -> VisionTransformerPredictor:
+    """Instantiate the MLX predictor for a named variant."""
+    try:
+        builder = _PREDICTOR_BUILDERS[variant]
+    except KeyError as exc:
+        raise ValueError(
+            f"Unknown predictor variant {variant!r}; expected one of "
+            f"{sorted(_PREDICTOR_BUILDERS)}."
+        ) from exc
+    merged = {**_PREDICTOR_DEFAULT_CONFIG.get(variant, {}), **config}
+    return builder(**merged)
+
+
+# --------------------------------------------------------------------------- #
+# Predictor safetensors loading (pre-converted MLX weights)
+# --------------------------------------------------------------------------- #
+
+
+def from_pretrained_predictor(
+    repo_or_dir: str | os.PathLike[str] | None = None,
+    *,
+    variant: str = "vit-l-rope",
+    strict: bool = True,
+    **config: Any,
+) -> VisionTransformerPredictor:
+    """Load a V-JEPA 2.1 MLX predictor from pre-converted split safetensors.
+
+    Mirrors :func:`from_pretrained` but loads ``predictor.safetensors`` and
+    builds a :class:`VisionTransformerPredictor`.
+
+    Args:
+        repo_or_dir: Local directory or HuggingFace repo id. Falls back to
+            ``VJEPA2_MLX_WEIGHTS_DIR`` env var, then ``DEFAULT_HF_REPO_ID``.
+        variant: Predictor variant key (currently only ``"vit-l-rope"``).
+        strict: Passed to ``model.load_weights``.
+        **config: Forwarded to the variant builder.
+
+    Returns:
+        A :class:`VisionTransformerPredictor` with weights loaded (lazily).
+    """
+    weights_dir = _resolve_weights_dir(repo_or_dir)
+    predictor_path = weights_dir / "predictor.safetensors"
+    if not predictor_path.exists():
+        raise FileNotFoundError(
+            f"predictor.safetensors not found in {weights_dir}. "
+            "Run the mlx-forge recipe to produce converted weights first."
+        )
+    weights = load_split_safetensors([predictor_path])
+    model = _build_predictor(variant, **config)
+    model.load_weights(list(weights.items()), strict=strict)
+    return model
+
+
+# --------------------------------------------------------------------------- #
+# Predictor torch.hub .pt state_dict loading
+# --------------------------------------------------------------------------- #
+
+
+def _unwrap_predictor_state_dict(state_dict: dict[str, Any]) -> dict[str, Any]:
+    """Unwrap a Meta checkpoint to the bare predictor state_dict.
+
+    Selects the ``"predictor"`` sub-dict from a container checkpoint, then
+    strips any shared ``module.`` / ``backbone.`` prefix from all keys.
+
+    The existing :func:`_unwrap_state_dict` prefers ``ema_encoder``/``encoder``
+    first and must NOT be reused for the predictor path.
+    """
+    # (1) Container dict: pick the "predictor" sub-dict.
+    if state_dict and all(not isinstance(v, mx.array) for v in state_dict.values()):
+        inner = state_dict.get("predictor")
+        if isinstance(inner, dict) and inner:
+            state_dict = inner
+
+    # (2) Strip a common prefix shared by *all* keys.
+    keys = list(state_dict.keys())
+    for prefix in _KNOWN_STATE_DICT_PREFIXES:
+        if keys and all(k.startswith(prefix) for k in keys):
+            state_dict = {k[len(prefix):]: v for k, v in state_dict.items()}
+            keys = list(state_dict.keys())
+    return state_dict
+
+
+def map_predictor_torch_state_dict(state_dict: dict[str, Any]) -> dict[str, mx.array]:
+    """Map a raw torch ``.pt`` predictor state_dict to MLX weights.
+
+    Unwraps container/prefix wrapping, converts each tensor to ``mx.array``.
+    The predictor has zero conv weights — every key is Linear / LayerNorm /
+    bare-param, identical layout between PyTorch and MLX. No transpose needed.
+    """
+    state_dict = _unwrap_predictor_state_dict(state_dict)
+    return {key: _to_mx(value) for key, value in state_dict.items()}
+
+
+def load_predictor_torch_state_dict(
+    model: VisionTransformerPredictor | None,
+    checkpoint: str | os.PathLike[str] | dict[str, Any],
+    *,
+    variant: str = "vit-l-rope",
+    strict: bool = True,
+    map_location: str = "cpu",
+    **config: Any,
+) -> VisionTransformerPredictor:
+    """Load a Meta torch.hub ``.pt`` checkpoint into the MLX predictor.
+
+    Pulls the ``"predictor"`` sub-dict from the checkpoint (NOT ``ema_encoder``),
+    strips ``module.``/``backbone.`` prefixes, and loads all keys without any
+    conv transpose (the predictor has zero conv weights).
+
+    Args:
+        model: A pre-built :class:`VisionTransformerPredictor`. If ``None``,
+            one is built from ``variant`` + ``config``.
+        checkpoint: Path to a ``.pt`` file, or an already-loaded state_dict.
+        variant: Variant key used only when ``model is None``.
+        strict: Passed to ``model.load_weights``.
+        map_location: ``torch.load`` map_location (only used for path input).
+        **config: Forwarded to the variant builder when ``model is None``.
+
+    Returns:
+        The model with weights loaded (lazily).
+    """
+    if isinstance(checkpoint, dict):
+        raw = checkpoint
+    else:
+        import torch
+
+        raw = torch.load(str(checkpoint), map_location=map_location, weights_only=False)
+
+    weights = map_predictor_torch_state_dict(raw)
+
+    if model is None:
+        model = _build_predictor(variant, **config)
+    model.load_weights(list(weights.items()), strict=strict)
+    return model
+
+
 __all__ = [
     "DEFAULT_HF_REPO_ID",
     "ENV_WEIGHTS_DIR",
     "TORCH_HUB_CHECKPOINT_URL",
     "from_pretrained",
+    "from_pretrained_predictor",
+    "load_predictor_torch_state_dict",
     "load_split_safetensors",
     "load_torch_state_dict",
+    "map_predictor_torch_state_dict",
     "map_torch_state_dict",
 ]
