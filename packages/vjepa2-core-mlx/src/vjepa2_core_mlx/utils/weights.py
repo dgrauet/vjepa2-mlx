@@ -106,6 +106,9 @@ _VARIANT_DEFAULT_CONFIG = {
         tubelet_size=2,
         img_temporal_dim_size=1,
         interpolate_rope=True,
+        # Released ViT-L 2.1 trains only the final hierarchical norm. With the
+        # default (4), return_hierarchical would concat 3 UNTRAINED norms.
+        n_output_distillation=1,
     ),
 }
 
