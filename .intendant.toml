@@ -4,3 +4,4 @@ stack = "python"
 enforcement = "advisory"
 
 [exemptions]
+PYTHON_LO001 = "uv workspace: package source lives under packages/vjepa2-core-mlx/src, no repo-root src/ by design"
