@@ -20,7 +20,7 @@ Two tests:
 
 Run::
 
-    cd /Users/dgrauet/Work/mlx/ports/vjepa2-mlx && \\
+    cd <repo-root> && \\
     PYTHONPATH=packages/vjepa2-core-mlx/src:.reference \\
         .venv/bin/python -m pytest tests/smoke/test_distributed_single_proc.py -q -s
 """

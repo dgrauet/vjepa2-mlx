@@ -18,7 +18,7 @@ use_rope=True).
 
 Run::
 
-    cd /Users/dgrauet/Work/mlx/ports/vjepa2-mlx
+    cd <repo-root>
     PYTHONPATH=packages/vjepa2-core-mlx/src \\
         .venv/bin/python -m pytest tests/smoke/test_train_pipeline_e2e.py -q -s
 """
