@@ -7,10 +7,11 @@ license = "MIT"
 requires-python = ">=3.11"
 authors = [{ name = "dgrauet" }]
 keywords = ["mlx", "jepa", "v-jepa", "self-supervised", "video", "apple-silicon", "vision-transformer"]
+# NB: no "License ::" classifier — superseded by the SPDX `license` expression
+# above (PEP 639); keeping both breaks the setuptools build under newer tooling.
 classifiers = [
-    "Development Status :: 2 - Pre-Alpha",
+    "Development Status :: 4 - Beta",
     "Intended Audience :: Science/Research",
-    "License :: OSI Approved :: MIT License",
     "Operating System :: MacOS",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
@@ -27,6 +28,7 @@ parity = ["torch>=2.2", "numpy"]
 dev = [
     "pytest>=8.0",
     "ruff>=0.7.0",
+    "ty>=0.0.0a1",
 ]
 all = ["vjepa2-mlx[parity,dev]"]
 
@@ -48,7 +50,15 @@ target-version = "py311"
 select = ["E", "W", "F", "I", "N", "UP", "B", "SIM", "RUF"]
 ignore = [
     "E501",   # line length (formatter)
+    "E402",   # imports after pytest.importorskip / channels-last docstrings
+    "N801",   # class names mirror upstream (e.g. PatchEmbed3D, RoPEAttention)
+    "N803",   # uppercase tensor-dim arguments (B, C, H, W, T, N)
     "N806",   # uppercase tensor-dim vars (B, C, H, W, T, N)
+    "N812",   # lowercase import aliased as non-lowercase (import torch.nn as nn ok)
+    "N814",   # camelcase imported as constant (framework module aliases)
+    "RUF001", # ambiguous unicode in strings (math: ×, √, ·)
+    "RUF002", # ambiguous unicode in docstrings (math symbols)
+    "RUF003", # ambiguous unicode in comments (math symbols)
     "RUF059", # unused unpacked vars (shape destructuring)
     "SIM108", # ternary
 ]
@@ -63,3 +73,14 @@ markers = [
     "smoke: shape/config/e2e smoke tests (MLX only)",
     "distributed: multi-rank tests launched via mlx.launch (requires mlx.launch + a backend)",
 ]
+
+# Strict-mode opt-in for PYTHON_QU003 (intendant). torch is an optional parity
+# dep that ty cannot always resolve; those imports carry `# ty: ignore` inline.
+[tool.ty]
+
+[tool.coverage.run]
+branch = true
+source = ["packages/vjepa2-core-mlx/src/vjepa2_core_mlx"]
+
+[tool.coverage.report]
+show_missing = true
