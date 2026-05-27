@@ -36,11 +36,11 @@ jobs:
       - run: uv run ty check
 
   test:
-    # Non-blocking: CI test env needs (1) cv2/einops/imageio runtime deps declared,
-    # (2) parity tests guarded to skip when the vendored .reference/ oracle is absent.
-    # Tracked as a follow-up.
+    # Blocking: runs the MLX-only smoke suite. The parity tests are auto-skipped
+    # here because the vendored PyTorch oracle (.reference/) is gitignored and so
+    # absent on CI (conftest's collect_ignore handles this); they also need the
+    # Meta checkpoints. Distributed tests need mlx.launch and are excluded.
     runs-on: macos-latest
-    continue-on-error: true
     strategy:
       matrix:
         python-version: ["3.11", "3.12", "3.13"]
@@ -49,10 +49,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
-      # MLX-only smoke + small-config parity (torch via the parity extra).
-      # Gated real-weight tests skip without the Meta checkpoints; distributed
-      # tests need mlx.launch and are excluded here.
-      - run: uv run --extra dev --extra parity --python ${{ matrix.python-version }} pytest tests -m "not distributed" -v
+      - run: uv run --extra dev --python ${{ matrix.python-version }} pytest tests -m "not distributed" -v
 
   commitlint:
     runs-on: ubuntu-latest

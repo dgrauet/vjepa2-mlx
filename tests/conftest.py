@@ -51,10 +51,18 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 _REPO_ROOT = os.path.dirname(_THIS_DIR)
 _REFERENCE_DIR = os.path.join(_REPO_ROOT, ".reference")
 
-if _REFERENCE_DIR not in sys.path:
-    # Insert ahead of site-packages so `vjepa_2_1` resolves to the local
-    # reference oracle, never an installed package of the same name.
-    sys.path.insert(0, _REFERENCE_DIR)
+# The vendored PyTorch oracle (.reference/) is gitignored, so it is absent on CI
+# runners and any fresh clone. The parity tests import upstream modules from it
+# (`app.vjepa_2_1.*`, `vjepa_2_1.*`, `src.*`); without it, collecting them errors.
+# Skip the whole parity directory in that case so smoke tests still run.
+collect_ignore: list[str] = []
+if os.path.isdir(_REFERENCE_DIR):
+    if _REFERENCE_DIR not in sys.path:
+        # Insert ahead of site-packages so `vjepa_2_1` resolves to the local
+        # reference oracle, never an installed package of the same name.
+        sys.path.insert(0, _REFERENCE_DIR)
+else:
+    collect_ignore.append("parity")
 
 # Make the parity _helpers importable from any test module regardless of how
 # pytest is invoked (the parity dir has an __init__.py but the helper lives

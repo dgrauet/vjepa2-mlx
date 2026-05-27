@@ -12,6 +12,9 @@ dependencies = [
     "numpy",
     "huggingface-hub",
     "safetensors",
+    "opencv-python",       # cv2: preprocess.py + training/data/transforms.py
+    "imageio",             # training/data video decode (decord-preferred fallback)
+    "imageio-ffmpeg",      # ffmpeg plugin for the imageio backend
 ]
 
 [build-system]
