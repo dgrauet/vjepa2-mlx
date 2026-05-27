@@ -105,6 +105,8 @@ class DataLoader:
         shuffle: bool = True,
         drop_last: bool = True,
         seed: int = 0,
+        rank: int = 0,
+        world_size: int = 1,
     ) -> None:
         self.dataset = dataset
         self.batch_size = batch_size
@@ -113,6 +115,8 @@ class DataLoader:
         self.drop_last = drop_last
         self.seed = seed
         self._epoch = 0
+        self.rank = rank
+        self.world_size = world_size
 
     # ------------------------------------------------------------------
     # Iteration
@@ -120,16 +124,32 @@ class DataLoader:
 
     def __iter__(self):
         n = len(self.dataset)
-        rng = np.random.RandomState(self.seed + self._epoch)
+        epoch = self._epoch
         self._epoch += 1
 
-        indices = rng.permutation(n) if self.shuffle else np.arange(n)
+        if self.world_size > 1:
+            # Sharded iteration: delegate index generation to DistributedSampler.
+            # DistributedSampler pads + interleaves so each rank sees an equal
+            # number of items (same contract as torch DistributedSampler).
+            from vjepa2_core_mlx.training.distributed import DistributedSampler
+            sampler = DistributedSampler(
+                num_items=n,
+                rank=self.rank,
+                world_size=self.world_size,
+                shuffle=self.shuffle,
+                seed=self.seed,
+            )
+            indices = np.array(sampler(epoch=epoch), dtype=np.int64)
+        else:
+            rng = np.random.RandomState(self.seed + epoch)
+            indices = rng.permutation(n) if self.shuffle else np.arange(n)
 
+        n_indices = len(indices)
         start = 0
-        while start + self.batch_size <= n or (
-            not self.drop_last and start < n
+        while start + self.batch_size <= n_indices or (
+            not self.drop_last and start < n_indices
         ):
-            end = min(start + self.batch_size, n)
+            end = min(start + self.batch_size, n_indices)
             batch_indices = indices[start:end]
             start = end
 
@@ -208,11 +228,17 @@ class DataLoader:
     # ------------------------------------------------------------------
 
     def __len__(self) -> int:
-        """Number of batches per epoch (respects drop_last)."""
+        """Number of batches per epoch (respects drop_last and sharding)."""
+        import math as _math
         n = len(self.dataset)
+        if self.world_size > 1:
+            # DistributedSampler pads to ceil(n / world_size) * world_size.
+            n_per_rank = _math.ceil(n / self.world_size)
+        else:
+            n_per_rank = n
         if self.drop_last:
-            return n // self.batch_size
-        return (n + self.batch_size - 1) // self.batch_size
+            return n_per_rank // self.batch_size
+        return (n_per_rank + self.batch_size - 1) // self.batch_size
 
 
 # ---------------------------------------------------------------------------
@@ -226,6 +252,8 @@ def make_dataloader(
     shuffle: bool = True,
     drop_last: bool = True,
     seed: int = 0,
+    rank: int = 0,
+    world_size: int = 1,
 ) -> DataLoader:
     """Create a :class:`DataLoader` for a V-JEPA-2 dataset.
 
@@ -249,6 +277,14 @@ def make_dataloader(
         Discard the final incomplete batch.
     seed:
         Base NumPy RNG seed.
+    rank:
+        This process's rank (0-indexed).  Default 0.  Ignored when
+        ``world_size == 1``.
+    world_size:
+        Total number of processes.  When > 1, dataset indices are sharded
+        across ranks using :class:`~vjepa2_core_mlx.training.distributed.DistributedSampler`
+        so each rank iterates only its own shard.  When ``world_size == 1``
+        (default) behaviour is unchanged.
 
     Returns
     -------
@@ -263,6 +299,8 @@ def make_dataloader(
         shuffle=shuffle,
         drop_last=drop_last,
         seed=seed,
+        rank=rank,
+        world_size=world_size,
     )
 
 
@@ -293,6 +331,8 @@ def init_data(
     shuffle: bool = True,
     drop_last: bool = True,
     seed: int = 0,
+    rank: int = 0,
+    world_size: int = 1,
 ):
     """Build a :class:`~vjepa2_core_mlx.training.data.video_dataset.VideoDataset`
     + optional
@@ -344,6 +384,13 @@ def init_data(
         Forwarded verbatim to :class:`VideoDataset`.
     shuffle, drop_last, seed:
         Forwarded to :class:`DataLoader`.
+    rank:
+        This process's rank (0-indexed).  Default 0.  Ignored when
+        ``world_size == 1``.
+    world_size:
+        Total number of processes.  When > 1, dataset indices are sharded
+        across ranks.  When ``world_size == 1`` (default) behaviour is
+        unchanged.
 
     Returns
     -------
@@ -400,6 +447,8 @@ def init_data(
         shuffle=shuffle,
         drop_last=drop_last,
         seed=seed,
+        rank=rank,
+        world_size=world_size,
     )
 
     return data_loader, dataset
