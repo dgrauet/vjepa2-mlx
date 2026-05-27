@@ -61,4 +61,5 @@ testpaths = ["tests"]
 markers = [
     "parity: PyTorch vs MLX numerical parity (requires torch)",
     "smoke: shape/config/e2e smoke tests (MLX only)",
+    "distributed: multi-rank tests launched via mlx.launch (requires mlx.launch + a backend)",
 ]
