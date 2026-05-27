@@ -36,6 +36,7 @@ from functools import partial
 import mlx.core as mx
 import mlx.nn as nn
 
+from vjepa2_core_mlx.masks.utils import apply_masks
 from vjepa2_core_mlx.models.utils.modules import Block
 from vjepa2_core_mlx.models.utils.patch_embed import PatchEmbed, PatchEmbed3D
 
@@ -186,7 +187,15 @@ class VisionTransformer(nn.Module):
             self.hierarchical_layers = [11, 23, 37, 47]
             self.out_layers_distillation = [11, 23, 37, 47] if n_output_distillation == 4 else [47]
         else:
-            raise ValueError(f"Unsupported depth={depth}; expected one of 12/24/40/48.")
+            # Fallback for arbitrary depths (e.g. small test configs).
+            # Use the last min(4, depth) layer indices, matching the predictor's
+            # fallback and preserving the n_output_distillation override.
+            all_layers = list(range(depth))
+            n_hier = min(4, depth)
+            all_hierarchical_layers = all_layers[-n_hier:]
+            n_dist = min(n_output_distillation, len(all_hierarchical_layers))
+            self.hierarchical_layers = all_hierarchical_layers
+            self.out_layers_distillation = all_hierarchical_layers[-n_dist:]
 
         self.norms_block = [norm_layer(embed_dim) for _ in range(len(self.hierarchical_layers))]
 
@@ -215,13 +224,12 @@ class VisionTransformer(nn.Module):
     def __call__(self, x, masks=None, training=False):
         """
         :param x: input image (B, C, H, W) or video (B, C, T, H, W), channels-first.
-        :param masks: indices of patch tokens to mask (remove). Inference uses None.
+        :param masks: list of int-index arrays each (B, K), or None for full forward.
+            When provided, apply_masks gathers the context tokens before the
+            transformer blocks, mirroring upstream forward() lines 293-295.
         """
-        if masks is not None:
-            raise NotImplementedError(
-                "masked forward (apply_masks) is not ported; encoder feature "
-                "extraction runs with masks=None."
-            )
+        if masks is not None and not isinstance(masks, list):
+            masks = [masks]
 
         if x.ndim == 4:
             _, _, H, W = x.shape
@@ -256,6 +264,12 @@ class VisionTransformer(nn.Module):
             mode = "video"
             if self.modality_embedding:
                 x = x + self.video_mod_embed
+
+        # Upstream lines 293-295: if masks provided, gather context tokens and
+        # concatenate the index arrays for use as attention mask in RoPE blocks.
+        if masks is not None:
+            x = apply_masks(x, masks)
+            masks = mx.concatenate(masks, axis=0)
 
         outs = []
         hier = []

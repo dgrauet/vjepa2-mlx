@@ -51,8 +51,14 @@ def test_non_rope_rejected():
         vt.vit_large(img_size=(64, 64), num_frames=1)
 
 
-def test_masks_rejected():
+def test_masks_supported():
+    """Masked forward pass: apply_masks selects K context tokens, returns (B, K, D)."""
     model = _vit_l(num_frames=1)
     x = mx.random.normal((1, 3, 64, 64))
-    with pytest.raises(NotImplementedError):
-        model(x, masks=[mx.array([0, 1, 2])])
+    # 4x4 = 16 total patches; select 8 context tokens
+    masks = [mx.array([[0, 1, 2, 3, 4, 5, 6, 7]], dtype=mx.int32)]
+    out = model(x, masks=masks)
+    # With masks: apply_masks returns (B, K, D), then torch.cat(masks,0)->(B,K).
+    # Result shape: (1, 8, 1024)
+    assert out.shape == (1, 8, 1024), f"expected (1,8,1024) got {out.shape}"
+    _force(out)
