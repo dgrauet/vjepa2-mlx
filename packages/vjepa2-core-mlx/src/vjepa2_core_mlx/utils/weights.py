@@ -66,10 +66,11 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
 #: Environment variable for a local override of the MLX weights directory.
 ENV_WEIGHTS_DIR = "VJEPA2_MLX_WEIGHTS_DIR"
 
-# TODO(integrator): fill in the canonical HF repo id once the converted MLX
-# weights are uploaded (e.g. by `mlx-forge upload`). Until then, callers must
-# pass an explicit local directory or repo id to `from_pretrained`.
-DEFAULT_HF_REPO_ID: str | None = None
+# Canonical HF repo for the converted V-JEPA 2.1 ViT-L MLX weights (encoder +
+# predictor). `from_pretrained` / `from_pretrained_predictor` download from here
+# when no local dir / repo id is given and $VJEPA2_MLX_WEIGHTS_DIR is unset.
+# The V-JEPA 2.0 weights live separately at dgrauet/vjepa-2.0-vitl-mlx.
+DEFAULT_HF_REPO_ID: str | None = "dgrauet/vjepa-2.1-vitl-mlx"
 
 # Canonical Meta CDN checkpoint for the ViT-L RoPE V-JEPA 2.1 encoder. The
 # released weights ship only here (and via torch.hub) — NOT on the HF Hub.
