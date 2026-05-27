@@ -14,16 +14,14 @@ torch = pytest.importorskip("torch")
 
 @pytest.mark.parity
 def test_apply_masks_parity():
-    from src.masks.utils import apply_masks as pt_apply  # via .reference
+    from src.masks.utils import apply_masks as pt_apply  # ty: ignore[unresolved-import]  # via .reference
+
     from vjepa2_core_mlx.masks.utils import apply_masks as mx_apply
 
     rng = np.random.RandomState(0)
     x = rng.randn(2, 20, 8).astype("float32")
     masks_np = [
-        np.stack(
-            [rng.choice(20, 6, replace=False), rng.choice(20, 6, replace=False)]
-        ).astype("int64")
-        for _ in range(2)
+        np.stack([rng.choice(20, 6, replace=False), rng.choice(20, 6, replace=False)]).astype("int64") for _ in range(2)
     ]  # 2 masks, (B=2, K=6)
 
     pt = pt_apply(torch.from_numpy(x), [torch.from_numpy(m) for m in masks_np]).numpy()
@@ -35,7 +33,8 @@ def test_apply_masks_parity():
 
 @pytest.mark.parity
 def test_repeat_interleave_batch_parity():
-    from src.utils.tensors import repeat_interleave_batch as pt_rib
+    from src.utils.tensors import repeat_interleave_batch as pt_rib  # ty: ignore[unresolved-import]
+
     from vjepa2_core_mlx.utils.tensors import repeat_interleave_batch as mx_rib
 
     rng = np.random.RandomState(1)

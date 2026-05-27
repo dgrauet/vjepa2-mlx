@@ -34,26 +34,29 @@ Public API
 from __future__ import annotations
 
 import pathlib
-from typing import Sequence
+from collections.abc import Sequence
 
 import numpy as np
 
-__all__ = ["decode_clip", "available_backend"]
+__all__ = ["available_backend", "decode_clip"]
 
 # ---------------------------------------------------------------------------
 # Backend detection
 # ---------------------------------------------------------------------------
 
+
 def _detect_backend() -> str:
     """Return the name of the first importable backend."""
     try:
-        import decord  # noqa: F401
+        import decord  # ty: ignore[unresolved-import]  # noqa: F401
+
         return "decord"
     except ImportError:
         pass
 
     try:
         import imageio.v3  # noqa: F401
+
         return "imageio"
     except ImportError:
         pass
@@ -85,6 +88,7 @@ def available_backend() -> str:
 # Per-backend decode helpers
 # ---------------------------------------------------------------------------
 
+
 def _decode_decord(path: pathlib.Path, frame_indices: Sequence[int]) -> np.ndarray:
     """Decode *frame_indices* from *path* using decord.
 
@@ -99,7 +103,7 @@ def _decode_decord(path: pathlib.Path, frame_indices: Sequence[int]) -> np.ndarr
         Shape ``(len(frame_indices), H, W, 3)``, dtype ``uint8``.
     """
     try:
-        from decord import VideoReader, cpu  # type: ignore[import]
+        from decord import VideoReader, cpu  # ty: ignore[unresolved-import]  # type: ignore[import]
     except ImportError as exc:
         raise RuntimeError(
             "backend='decord' was requested but decord is not installed.  "
@@ -133,6 +137,7 @@ def _decode_imageio(path: pathlib.Path, frame_indices: Sequence[int]) -> np.ndar
 # ---------------------------------------------------------------------------
 # Public entry point
 # ---------------------------------------------------------------------------
+
 
 def decode_clip(
     path: str | pathlib.Path,
@@ -175,6 +180,4 @@ def decode_clip(
     elif backend == "imageio":
         return _decode_imageio(path, frame_indices)
     else:
-        raise ValueError(
-            f"Unknown backend {backend!r}.  Choose 'decord' or 'imageio'."
-        )
+        raise ValueError(f"Unknown backend {backend!r}.  Choose 'decord' or 'imageio'.")

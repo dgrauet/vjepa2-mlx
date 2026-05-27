@@ -19,19 +19,16 @@ import pytest
 
 pytest.importorskip("torch")
 
-import torch  # noqa: E402
-
-import mlx.core as mx  # noqa: E402
-
-from _helpers import assert_parity, make_seeded_input  # noqa: E402
+import mlx.core as mx
+import torch
+from _helpers import assert_parity, make_seeded_input  # ty: ignore[unresolved-import]
 
 mx_modules = pytest.importorskip(
     "vjepa2_core_mlx.models.utils.modules",
     reason="MLX modules.py not ported yet",
 )
 
-from vjepa_2_1.models.utils import modules as pt_modules  # noqa: E402
-
+from vjepa_2_1.models.utils import modules as pt_modules  # ty: ignore[unresolved-import]
 
 # ViT-L per-head geometry at a tiny width: head_dim = 128 // 2 = 64.
 _DIM = 128

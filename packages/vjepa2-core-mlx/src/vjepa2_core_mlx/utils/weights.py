@@ -47,13 +47,13 @@ from typing import TYPE_CHECKING, Any
 
 import mlx.core as mx
 
-from vjepa2_core_mlx.models.vision_transformer import (
-    VisionTransformer,
-    vit_large_rope,
-)
 from vjepa2_core_mlx.models.predictor import (
     VisionTransformerPredictor,
     vit_predictor,
+)
+from vjepa2_core_mlx.models.vision_transformer import (
+    VisionTransformer,
+    vit_large_rope,
 )
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
@@ -74,9 +74,7 @@ DEFAULT_HF_REPO_ID: str | None = None
 # Canonical Meta CDN checkpoint for the ViT-L RoPE V-JEPA 2.1 encoder. The
 # released weights ship only here (and via torch.hub) — NOT on the HF Hub.
 # Resolved from src/hub/backbones.py: VJEPA_BASE_URL + ARCH_NAME_MAP entry.
-TORCH_HUB_CHECKPOINT_URL: str | None = (
-    "https://dl.fbaipublicfiles.com/vjepa2/vjepa2_1_vitl_dist_vitG_384.pt"
-)
+TORCH_HUB_CHECKPOINT_URL: str | None = "https://dl.fbaipublicfiles.com/vjepa2/vjepa2_1_vitl_dist_vitG_384.pt"
 
 #: Default split safetensors filename for the single-component encoder.
 ENCODER_FILENAME = "encoder.safetensors"
@@ -191,9 +189,7 @@ def _resolve_weights_dir(repo_or_dir: str | os.PathLike[str] | None) -> Path:
         env_path = Path(env_dir)
         if env_path.is_dir():
             return env_path
-        raise FileNotFoundError(
-            f"{ENV_WEIGHTS_DIR}={env_dir!r} is set but is not a directory."
-        )
+        raise FileNotFoundError(f"{ENV_WEIGHTS_DIR}={env_dir!r} is set but is not a directory.")
 
     repo_id = repo_or_dir if repo_or_dir is not None else DEFAULT_HF_REPO_ID
     if repo_id is None:
@@ -234,8 +230,7 @@ def _find_safetensors(weights_dir: Path, component: str = "encoder") -> list[Pat
             p = weights_dir / fname
             if not p.exists():
                 raise FileNotFoundError(
-                    f"split_model.json lists {component}={fname!r} but the file"
-                    f" does not exist in {weights_dir}"
+                    f"split_model.json lists {component}={fname!r} but the file does not exist in {weights_dir}"
                 )
             return [p]
 
@@ -271,9 +266,7 @@ def _build_model(variant: str, **config: Any) -> VisionTransformer:
     try:
         builder = _VARIANT_BUILDERS[variant]
     except KeyError as exc:
-        raise ValueError(
-            f"Unknown variant {variant!r}; expected one of {sorted(_VARIANT_BUILDERS)}."
-        ) from exc
+        raise ValueError(f"Unknown variant {variant!r}; expected one of {sorted(_VARIANT_BUILDERS)}.") from exc
     merged = {**_VARIANT_DEFAULT_CONFIG.get(variant, {}), **config}  # caller overrides
     return builder(**merged)
 
@@ -427,8 +420,7 @@ def _build_predictor(variant: str, **config: Any) -> VisionTransformerPredictor:
         builder = _PREDICTOR_BUILDERS[variant]
     except KeyError as exc:
         raise ValueError(
-            f"Unknown predictor variant {variant!r}; expected one of "
-            f"{sorted(_PREDICTOR_BUILDERS)}."
+            f"Unknown predictor variant {variant!r}; expected one of {sorted(_PREDICTOR_BUILDERS)}."
         ) from exc
     merged = {**_PREDICTOR_DEFAULT_CONFIG.get(variant, {}), **config}
     return builder(**merged)
@@ -498,7 +490,7 @@ def _unwrap_predictor_state_dict(state_dict: dict[str, Any]) -> dict[str, Any]:
     keys = list(state_dict.keys())
     for prefix in _KNOWN_STATE_DICT_PREFIXES:
         if keys and all(k.startswith(prefix) for k in keys):
-            state_dict = {k[len(prefix):]: v for k, v in state_dict.items()}
+            state_dict = {k[len(prefix) :]: v for k, v in state_dict.items()}
             keys = list(state_dict.keys())
     return state_dict
 

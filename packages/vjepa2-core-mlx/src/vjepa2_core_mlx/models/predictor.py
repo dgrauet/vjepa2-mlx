@@ -22,7 +22,6 @@ Notable intentional transposes (math identical, mechanism differs):
 * Dropout / DropPath are identity at inference (no training path exercised).
 """
 
-import math
 from functools import partial
 
 import mlx.core as mx
@@ -119,10 +118,7 @@ class VisionTransformerPredictor(nn.Module):
             self.num_mask_tokens = num_mask_tokens
             # Python list of mx.zeros: MLX registers list-of-arrays as params
             # with keys mask_tokens.0, mask_tokens.1, ...
-            self.mask_tokens = [
-                mx.zeros((1, 1, predictor_embed_dim))
-                for _ in range(num_mask_tokens)
-            ]
+            self.mask_tokens = [mx.zeros((1, 1, predictor_embed_dim)) for _ in range(num_mask_tokens)]
 
         if type(img_size) is int:
             img_size = (img_size, img_size)
@@ -140,22 +136,15 @@ class VisionTransformerPredictor(nn.Module):
         dpr = [float(x) for x in mx.linspace(0, drop_path_rate, depth).tolist()]
 
         if self.is_video:
-            self.num_patches = (
-                (num_frames // tubelet_size)
-                * (img_size[0] // patch_size)
-                * (img_size[1] // patch_size)
-            )
+            self.num_patches = (num_frames // tubelet_size) * (img_size[0] // patch_size) * (img_size[1] // patch_size)
         else:
-            self.num_patches = (img_size[0] // patch_size) * (
-                img_size[1] // patch_size
-            )
+            self.num_patches = (img_size[0] // patch_size) * (img_size[1] // patch_size)
 
         self.modality_embedding = False
-        if img_temporal_dim_size is not None:
-            if modality_embedding:
-                self.video_mod_embed = mx.zeros((1, 1, predictor_embed_dim))
-                self.img_mod_embed = mx.zeros((1, 1, predictor_embed_dim))
-                self.modality_embedding = True
+        if img_temporal_dim_size is not None and modality_embedding:
+            self.video_mod_embed = mx.zeros((1, 1, predictor_embed_dim))
+            self.img_mod_embed = mx.zeros((1, 1, predictor_embed_dim))
+            self.modality_embedding = True
 
         self.uniform_power = uniform_power
 
@@ -211,9 +200,7 @@ class VisionTransformerPredictor(nn.Module):
         :param masks_x: indices of context tokens in input
         :param masks_y: indices of target tokens in input
         """
-        assert (masks_x is not None) and (
-            masks_y is not None
-        ), "Cannot run predictor without mask indices"
+        assert (masks_x is not None) and (masks_y is not None), "Cannot run predictor without mask indices"
         if not isinstance(masks_x, list):
             masks_x = [masks_x]
         if not isinstance(masks_y, list):
@@ -297,7 +284,5 @@ class VisionTransformerPredictor(nn.Module):
 
 
 def vit_predictor(**kwargs):
-    model = VisionTransformerPredictor(
-        mlp_ratio=4, qkv_bias=True, norm_layer=partial(nn.LayerNorm, eps=1e-6), **kwargs
-    )
+    model = VisionTransformerPredictor(mlp_ratio=4, qkv_bias=True, norm_layer=partial(nn.LayerNorm, eps=1e-6), **kwargs)
     return model

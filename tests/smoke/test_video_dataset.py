@@ -21,10 +21,7 @@ Tests
 
 from __future__ import annotations
 
-import os
 import csv
-import tempfile
-from typing import List, Tuple
 
 import numpy as np
 import pytest
@@ -32,6 +29,7 @@ import pytest
 # ---------------------------------------------------------------------------
 # Helpers to generate tiny test videos and CSVs
 # ---------------------------------------------------------------------------
+
 
 def _make_test_video(path: str, num_frames: int = 32, height: int = 48, width: int = 64, fps: int = 8) -> None:
     """Write a tiny synthetic mp4 to *path* using imageio.v3."""
@@ -41,7 +39,7 @@ def _make_test_video(path: str, num_frames: int = 32, height: int = 48, width: i
     for i in range(num_frames):
         # Unique colour per frame so we can tell frames apart
         frame = np.zeros((height, width, 3), dtype=np.uint8)
-        frame[:, :, 0] = (i * 8) % 256   # R varies
+        frame[:, :, 0] = (i * 8) % 256  # R varies
         frame[:, :, 1] = 100
         frame[:, :, 2] = 200
         frames.append(frame)
@@ -49,7 +47,7 @@ def _make_test_video(path: str, num_frames: int = 32, height: int = 48, width: i
     iio.imwrite(path, np.stack(frames), fps=fps)
 
 
-def _make_csv(path: str, rows: List[Tuple[str, int]]) -> None:
+def _make_csv(path: str, rows: list[tuple[str, int]]) -> None:
     """Write a space-separated ``path label`` CSV matching upstream format."""
     with open(path, "w", newline="") as f:
         writer = csv.writer(f, delimiter=" ")
@@ -60,6 +58,7 @@ def _make_csv(path: str, rows: List[Tuple[str, int]]) -> None:
 # ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------
+
 
 @pytest.fixture(scope="module")
 def video_dir(tmp_path_factory):
@@ -81,6 +80,7 @@ def video_dir(tmp_path_factory):
 # Tests
 # ---------------------------------------------------------------------------
 
+
 def test_len(video_dir):
     """Dataset length equals the number of rows in the CSV."""
     from vjepa2_core_mlx.training.data.video_dataset import VideoDataset
@@ -94,8 +94,8 @@ def test_getitem_with_transform(video_dir):
 
     clips[0] shape must be (3, 8, 32, 32) float32 (post transform).
     """
-    from vjepa2_core_mlx.training.data.video_dataset import VideoDataset
     from vjepa2_core_mlx.training.data.transforms import make_train_transforms
+    from vjepa2_core_mlx.training.data.video_dataset import VideoDataset
 
     np.random.seed(42)
     transform = make_train_transforms(crop_size=32)
@@ -118,9 +118,7 @@ def test_getitem_with_transform(video_dir):
     clip = clips[0]
     assert isinstance(clip, np.ndarray), f"clip should be np.ndarray, got {type(clip)}"
     assert clip.dtype == np.float32, f"Expected float32, got {clip.dtype}"
-    assert clip.shape == (3, 8, 32, 32), (
-        f"Expected shape (3, 8, 32, 32), got {clip.shape}"
-    )
+    assert clip.shape == (3, 8, 32, 32), f"Expected shape (3, 8, 32, 32), got {clip.shape}"
 
     # Label should match CSV (0 for first sample)
     assert str(label) in ("0", "1"), f"Unexpected label value: {label}"
@@ -202,11 +200,8 @@ def test_determinism(video_dir):
     assert result2 is not None
     _, _, indices2 = result2
 
-    for a, b in zip(indices1, indices2):
-        np.testing.assert_array_equal(
-            a, b,
-            err_msg="Frame indices differ between two calls with identical seed"
-        )
+    for a, b in zip(indices1, indices2, strict=False):
+        np.testing.assert_array_equal(a, b, err_msg="Frame indices differ between two calls with identical seed")
 
 
 def test_csv_from_list(video_dir):

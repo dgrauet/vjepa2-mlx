@@ -20,16 +20,16 @@ import pytest
 
 pytest.importorskip("torch")
 
+import mlx.core as mx
 import numpy as np
 import torch
-import mlx.core as mx
 
 from vjepa2_core_mlx.training.loss import jepa_loss
-
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
 
 def _make_pair(shape, seed):
     """Return (z_np, h_np) seeded from numpy (cross-framework safe)."""
@@ -52,8 +52,8 @@ def _pt_loss_core(z_pred_list_of_lists, h_list_of_lists, loss_exp):
     """
     acc = torch.tensor(0.0)
     n = 0
-    for zi, hi in zip(z_pred_list_of_lists, h_list_of_lists):
-        for zij, hij in zip(zi, hi):
+    for zi, hi in zip(z_pred_list_of_lists, h_list_of_lists, strict=False):
+        for zij, hij in zip(zi, hi, strict=False):
             acc = acc + torch.mean(torch.abs(zij - hij) ** loss_exp) / loss_exp
             n += 1
     acc = acc / n
@@ -75,23 +75,11 @@ def test_jepa_loss_scalar_parity(loss_exp):
     pairs = [_make_pair(SHAPE, seed=42 + i) for i in range(6)]
 
     # Build list-of-lists: 2 blocks x 3 masks
-    z_pt_ll = [
-        [torch.from_numpy(pairs[i * 3 + j][0]) for j in range(3)]
-        for i in range(2)
-    ]
-    h_pt_ll = [
-        [torch.from_numpy(pairs[i * 3 + j][1]) for j in range(3)]
-        for i in range(2)
-    ]
+    z_pt_ll = [[torch.from_numpy(pairs[i * 3 + j][0]) for j in range(3)] for i in range(2)]
+    h_pt_ll = [[torch.from_numpy(pairs[i * 3 + j][1]) for j in range(3)] for i in range(2)]
 
-    z_mx_ll = [
-        [mx.array(pairs[i * 3 + j][0]) for j in range(3)]
-        for i in range(2)
-    ]
-    h_mx_ll = [
-        [mx.array(pairs[i * 3 + j][1]) for j in range(3)]
-        for i in range(2)
-    ]
+    z_mx_ll = [[mx.array(pairs[i * 3 + j][0]) for j in range(3)] for i in range(2)]
+    h_mx_ll = [[mx.array(pairs[i * 3 + j][1]) for j in range(3)] for i in range(2)]
 
     # PyTorch reference
     pt_loss = _pt_loss_core(z_pt_ll, h_pt_ll, loss_exp).item()
@@ -103,8 +91,7 @@ def test_jepa_loss_scalar_parity(loss_exp):
 
     max_abs = abs(pt_loss - mx_loss)
     assert max_abs < 1e-5, (
-        f"loss_exp={loss_exp}: scalar parity FAIL  PT={pt_loss:.8f}  "
-        f"MLX={mx_loss:.8f}  max_abs={max_abs:.2e}"
+        f"loss_exp={loss_exp}: scalar parity FAIL  PT={pt_loss:.8f}  MLX={mx_loss:.8f}  max_abs={max_abs:.2e}"
     )
 
 
@@ -134,6 +121,4 @@ def test_jepa_loss_gradient_parity(loss_exp):
     grad_mx = np.array(grad_mx_arr)
 
     max_abs = float(np.max(np.abs(grad_pt - grad_mx)))
-    assert max_abs < 1e-5, (
-        f"loss_exp={loss_exp}: gradient parity FAIL  max_abs={max_abs:.2e}"
-    )
+    assert max_abs < 1e-5, f"loss_exp={loss_exp}: gradient parity FAIL  max_abs={max_abs:.2e}"

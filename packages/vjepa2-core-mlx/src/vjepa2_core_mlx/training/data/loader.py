@@ -24,13 +24,13 @@ Public API
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from logging import getLogger
-from typing import Any, Callable, Iterable, List, Optional, Tuple, Union
 
 import mlx.core as mx
 import numpy as np
 
-__all__ = ["DataLoader", "make_dataloader", "init_data"]
+__all__ = ["DataLoader", "init_data", "make_dataloader"]
 
 logger = getLogger(__name__)
 
@@ -38,6 +38,7 @@ logger = getLogger(__name__)
 # ---------------------------------------------------------------------------
 # DataLoader
 # ---------------------------------------------------------------------------
+
 
 class DataLoader:
     """Lightweight, pure-Python batched iterator over a dataset.
@@ -132,6 +133,7 @@ class DataLoader:
             # DistributedSampler pads + interleaves so each rank sees an equal
             # number of items (same contract as torch DistributedSampler).
             from vjepa2_core_mlx.training.distributed import DistributedSampler
+
             sampler = DistributedSampler(
                 num_items=n,
                 rank=self.rank,
@@ -146,9 +148,7 @@ class DataLoader:
 
         n_indices = len(indices)
         start = 0
-        while start + self.batch_size <= n_indices or (
-            not self.drop_last and start < n_indices
-        ):
+        while start + self.batch_size <= n_indices or (not self.drop_last and start < n_indices):
             end = min(start + self.batch_size, n_indices)
             batch_indices = indices[start:end]
             start = end
@@ -230,6 +230,7 @@ class DataLoader:
     def __len__(self) -> int:
         """Number of batches per epoch (respects drop_last and sharding)."""
         import math as _math
+
         n = len(self.dataset)
         if self.world_size > 1:
             # DistributedSampler pads to ceil(n / world_size) * world_size.
@@ -244,6 +245,7 @@ class DataLoader:
 # ---------------------------------------------------------------------------
 # Factory function
 # ---------------------------------------------------------------------------
+
 
 def make_dataloader(
     dataset,
@@ -308,26 +310,27 @@ def make_dataloader(
 # init_data  (mirrors data_manager.init_data loosely — single-device)
 # ---------------------------------------------------------------------------
 
+
 def init_data(
-    data_paths: Union[str, List],
+    data_paths: str | list,
     batch_size: int,
     frames_per_clip: int = 16,
-    frame_step: Optional[int] = 4,
-    fps: Optional[float] = None,
-    duration: Optional[float] = None,
+    frame_step: int | None = 4,
+    fps: float | None = None,
+    duration: float | None = None,
     num_clips: int = 1,
-    dataset_fpcs: Optional[List[int]] = None,
-    transform: Optional[Callable] = None,
-    shared_transform: Optional[Callable] = None,
-    cfgs_mask: Optional[List[dict]] = None,
-    crop_size: Tuple[int, int] = (224, 224),
-    patch_size: Tuple[int, int] = (16, 16),
+    dataset_fpcs: list[int] | None = None,
+    transform: Callable | None = None,
+    shared_transform: Callable | None = None,
+    cfgs_mask: list[dict] | None = None,
+    crop_size: tuple[int, int] = (224, 224),
+    patch_size: tuple[int, int] = (16, 16),
     tubelet_size: int = 2,
     random_clip_sampling: bool = True,
     allow_clip_overlap: bool = False,
     filter_short_videos: bool = False,
     filter_long_videos: int = int(1e9),
-    datasets_weights: Optional[List[float]] = None,
+    datasets_weights: list[float] | None = None,
     shuffle: bool = True,
     drop_last: bool = True,
     seed: int = 0,

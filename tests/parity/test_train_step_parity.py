@@ -34,42 +34,41 @@ import pytest
 torch = pytest.importorskip("torch")
 mx = pytest.importorskip("mlx.core")
 
-import mlx.nn as mx_nn  # noqa: E402
-import mlx.optimizers as mx_opt  # noqa: E402
-import torch.nn as torch_nn  # noqa: E402
-import torch.nn.functional as F  # noqa: E402
-from mlx.utils import tree_flatten, tree_unflatten  # noqa: E402
-
-from _helpers import make_seeded_input  # noqa: E402
+import mlx.nn as mx_nn
+import mlx.optimizers as mx_opt
+import torch.nn as torch_nn
+import torch.nn.functional as F
+from _helpers import make_seeded_input  # ty: ignore[unresolved-import]
+from mlx.utils import tree_flatten, tree_unflatten
 
 # ---------------------------------------------------------------------------
 # Tiny geometry config
 # ---------------------------------------------------------------------------
 
 _EMBED_DIM = 64
-_DEPTH_ENC = 12            # must be 12/24/40/48 for reference PT
+_DEPTH_ENC = 12  # must be 12/24/40/48 for reference PT
 _N_HEADS_ENC = 2
 _PATCH = 16
 _NUM_FRAMES = 4
 _TUBELET = 2
 _IMG = (32, 32)
 _BATCH = 1
-_N_OUT_DIST = 1            # single hierarchical level -> D_hier = 64
+_N_OUT_DIST = 1  # single hierarchical level -> D_hier = 64
 
 _PRED_EMBED_DIM = 48
 _PRED_DEPTH = 4
 _PRED_HEADS = 2
 
 # Masks: 5 context + 3 target = 8 = all patches (disjoint)
-_MASKS_ENC_NP = np.array([[0, 2, 4, 6, 7]], dtype="int32")   # (1, 5)
-_MASKS_PRED_NP = np.array([[1, 3, 5]], dtype="int32")          # (1, 3)
+_MASKS_ENC_NP = np.array([[0, 2, 4, 6, 7]], dtype="int32")  # (1, 5)
+_MASKS_PRED_NP = np.array([[1, 3, 5]], dtype="int32")  # (1, 3)
 
 # Training hyperparams (matching upstream defaults from init_opt)
 _LR = 1e-3
 _BETAS = (0.9, 0.999)
 _EPS = 1e-8
 _WD = 1e-4
-_MOMENTUM = float(0.996)
+_MOMENTUM = 0.996
 
 _CLIP_SHAPE = (_BATCH, 3, _NUM_FRAMES, _IMG[0], _IMG[1])
 
@@ -77,6 +76,7 @@ _CLIP_SHAPE = (_BATCH, 3, _NUM_FRAMES, _IMG[0], _IMG[1])
 # ---------------------------------------------------------------------------
 # Model construction helpers
 # ---------------------------------------------------------------------------
+
 
 def _enc_kwargs(norm_layer):
     return dict(
@@ -117,8 +117,9 @@ def _pred_kwargs(norm_layer):
 
 
 def _build_pt():
-    from app.vjepa_2_1.models.vision_transformer import VisionTransformer as PTVIT
-    from app.vjepa_2_1.models.predictor import VisionTransformerPredictor as PTPRED
+    from app.vjepa_2_1.models.predictor import VisionTransformerPredictor as PTPRED  # ty: ignore[unresolved-import]
+    from app.vjepa_2_1.models.vision_transformer import VisionTransformer as PTVIT  # ty: ignore[unresolved-import]
+
     pt_enc = PTVIT(**_enc_kwargs(partial(torch_nn.LayerNorm, eps=1e-6)))
     pt_enc.train(False)
     pt_target = copy.deepcopy(pt_enc)
@@ -129,8 +130,9 @@ def _build_pt():
 
 
 def _build_mx():
-    from vjepa2_core_mlx.models.vision_transformer import VisionTransformer as MXVIT
     from vjepa2_core_mlx.models.predictor import VisionTransformerPredictor as MXPRED
+    from vjepa2_core_mlx.models.vision_transformer import VisionTransformer as MXVIT
+
     mx_enc = MXVIT(**_enc_kwargs(partial(mx_nn.LayerNorm, eps=1e-6)))
     mx_target = MXVIT(**_enc_kwargs(partial(mx_nn.LayerNorm, eps=1e-6)))
     mx_pred = MXPRED(**_pred_kwargs(partial(mx_nn.LayerNorm, eps=1e-6)))
@@ -163,9 +165,10 @@ def _sync_weights(pt_enc, pt_pred, mx_enc, mx_pred, mx_target):
 # PyTorch reference forward + step
 # ---------------------------------------------------------------------------
 
+
 def _pt_run_step(pt_enc, pt_pred, pt_target, clip_np):
     """Run one full PT step. Returns (loss_float, enc_params, pred_params, tgt_params)."""
-    from src.masks.utils import apply_masks as pt_apply_masks
+    from src.masks.utils import apply_masks as pt_apply_masks  # ty: ignore[unresolved-import]
 
     clip_t = torch.from_numpy(clip_np)
     masks_enc_t = [torch.from_numpy(_MASKS_ENC_NP)]
@@ -196,11 +199,11 @@ def _pt_run_step(pt_enc, pt_pred, pt_target, clip_np):
     # loss_fn (d_weights=None, cls_loss=False)
     B = _BATCH
     n_masks = len(masks_pred_t)
-    z_split = [z_pred_raw[i * B:(i + 1) * B] for i in range(n_masks)]
+    z_split = [z_pred_raw[i * B : (i + 1) * B] for i in range(n_masks)]
     h_masked = pt_apply_masks(h_norm, masks_pred_t, concat=False)
     loss = torch.tensor(0.0)
     n = 0
-    for zij, hij in zip(z_split, h_masked):
+    for zij, hij in zip(z_split, h_masked, strict=False):
         loss = loss + torch.mean(torch.abs(zij - hij)) / 1.0
         n += 1
     loss = loss / n if n > 0 else loss
@@ -210,7 +213,7 @@ def _pt_run_step(pt_enc, pt_pred, pt_target, clip_np):
 
     # EMA update
     with torch.no_grad():
-        for p_q, p_k in zip(pt_enc.parameters(), pt_target.parameters()):
+        for p_q, p_k in zip(pt_enc.parameters(), pt_target.parameters(), strict=False):
             p_k.data.mul_(_MOMENTUM).add_(p_q.data, alpha=1.0 - _MOMENTUM)
 
     enc_p = {k: v.detach().float().numpy() for k, v in pt_enc.named_parameters()}
@@ -222,6 +225,7 @@ def _pt_run_step(pt_enc, pt_pred, pt_target, clip_np):
 # ---------------------------------------------------------------------------
 # MLX step
 # ---------------------------------------------------------------------------
+
 
 def _mx_run_step(mx_enc, mx_pred, mx_target, clip_np):
     """Run one full MLX step. Returns (loss_float, enc_params, pred_params, tgt_params)."""
@@ -255,9 +259,11 @@ def _mx_run_step(mx_enc, mx_pred, mx_target, clip_np):
 # Isolation helper (called on failure)
 # ---------------------------------------------------------------------------
 
+
 def _isolate(pt_enc, pt_pred, pt_target, mx_enc, mx_pred, mx_target, clip_np):
     """Compare h_target, z_pred, loss individually and print diagnostics."""
-    from src.masks.utils import apply_masks as pt_apply_masks
+    from src.masks.utils import apply_masks as pt_apply_masks  # ty: ignore[unresolved-import]
+
     from vjepa2_core_mlx.masks.utils import apply_masks as mx_apply_masks
 
     print("\n--- ISOLATION ---")
@@ -296,22 +302,22 @@ def _isolate(pt_enc, pt_pred, pt_target, mx_enc, mx_pred, mx_target, clip_np):
     # loss
     B = _BATCH
     n_masks = len(masks_pred_t)
-    z_split_pt = [z_pt_pred[i * B:(i + 1) * B] for i in range(n_masks)]
+    z_split_pt = [z_pt_pred[i * B : (i + 1) * B] for i in range(n_masks)]
     h_masked_pt = pt_apply_masks(h_pt_norm, masks_pred_t, concat=False)
     pt_loss_check = 0.0
     n = 0
     with torch.no_grad():
-        for zij, hij in zip(z_split_pt, h_masked_pt):
+        for zij, hij in zip(z_split_pt, h_masked_pt, strict=False):
             pt_loss_check += float(torch.mean(torch.abs(zij - hij)).item())
             n += 1
     pt_loss_check /= n
 
-    z_split_mx = [np.array(z_mx_pred)[i * B:(i + 1) * B] for i in range(n_masks)]
+    z_split_mx = [np.array(z_mx_pred)[i * B : (i + 1) * B] for i in range(n_masks)]
     h_mx_masked = mx_apply_masks(h_mx_norm, [mx.array(_MASKS_PRED_NP)], concat=False)
     mx.eval(h_mx_masked)
     mx_loss_check = 0.0
     n = 0
-    for zij, hij in zip(z_split_mx, [np.array(h_mx_masked[0])]):
+    for zij, hij in zip(z_split_mx, [np.array(h_mx_masked[0])], strict=False):
         mx_loss_check += float(np.mean(np.abs(zij - hij)))
         n += 1
     mx_loss_check /= n
@@ -324,6 +330,7 @@ def _isolate(pt_enc, pt_pred, pt_target, mx_enc, mx_pred, mx_target, clip_np):
 # Main test
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.parity
 def test_train_step_parity():
     """One JEPA training step: (a) loss <1e-4, (b) params <1e-3, (c) EMA <1e-5."""
@@ -333,12 +340,8 @@ def test_train_step_parity():
     mx_enc, mx_pred, mx_target = _build_mx()
     _sync_weights(pt_enc, pt_pred, mx_enc, mx_pred, mx_target)
 
-    pt_loss, pt_enc_p, pt_pred_p, pt_tgt_p = _pt_run_step(
-        pt_enc, pt_pred, pt_target, clip_np
-    )
-    mx_loss, mx_enc_p, mx_pred_p, mx_tgt_p = _mx_run_step(
-        mx_enc, mx_pred, mx_target, clip_np
-    )
+    pt_loss, pt_enc_p, pt_pred_p, pt_tgt_p = _pt_run_step(pt_enc, pt_pred, pt_target, clip_np)
+    mx_loss, mx_enc_p, mx_pred_p, mx_tgt_p = _mx_run_step(mx_enc, mx_pred, mx_target, clip_np)
 
     print(f"\n  PT  loss = {pt_loss:.8f}")
     print(f"  MLX loss = {mx_loss:.8f}")
@@ -350,9 +353,7 @@ def test_train_step_parity():
     print(f"  loss delta = {loss_diff:.3e}")
     if loss_diff >= 1e-4:
         _isolate(pt_enc, pt_pred, pt_target, mx_enc, mx_pred, mx_target, clip_np)
-    assert loss_diff < 1e-4, (
-        f"(a) loss diverges: pt={pt_loss:.8f} mx={mx_loss:.8f} delta={loss_diff:.3e}"
-    )
+    assert loss_diff < 1e-4, f"(a) loss diverges: pt={pt_loss:.8f} mx={mx_loss:.8f} delta={loss_diff:.3e}"
 
     # -----------------------------------------------------------------------
     # (b) Post-step param parity: encoder  < 1e-3
@@ -378,9 +379,7 @@ def test_train_step_parity():
 
     max_enc_diff, worst_enc = _max_param_diff(pt_enc_p, mx_enc_p, _CONV3D_KEYS)
     print(f"  encoder  param max_abs = {max_enc_diff:.3e}  (worst: {worst_enc})")
-    assert max_enc_diff < 1e-3, (
-        f"(b) encoder param diverges: max_abs={max_enc_diff:.3e} key={worst_enc}"
-    )
+    assert max_enc_diff < 1e-3, f"(b) encoder param diverges: max_abs={max_enc_diff:.3e} key={worst_enc}"
 
     # -----------------------------------------------------------------------
     # (b) Post-step param parity: predictor  < 1e-3
@@ -388,17 +387,13 @@ def test_train_step_parity():
     # -----------------------------------------------------------------------
     max_pred_diff, worst_pred = _max_param_diff(pt_pred_p, mx_pred_p, set())
     print(f"  predictor param max_abs = {max_pred_diff:.3e}  (worst: {worst_pred})")
-    assert max_pred_diff < 1e-3, (
-        f"(b) predictor param diverges: max_abs={max_pred_diff:.3e} key={worst_pred}"
-    )
+    assert max_pred_diff < 1e-3, f"(b) predictor param diverges: max_abs={max_pred_diff:.3e} key={worst_pred}"
 
     # -----------------------------------------------------------------------
     # (c) Post-EMA target parity  < 1e-5
     # -----------------------------------------------------------------------
     max_tgt_diff, worst_tgt = _max_param_diff(pt_tgt_p, mx_tgt_p, _CONV3D_KEYS)
     print(f"  target   EMA  max_abs = {max_tgt_diff:.3e}  (worst: {worst_tgt})")
-    assert max_tgt_diff < 1e-5, (
-        f"(c) EMA target diverges: max_abs={max_tgt_diff:.3e} key={worst_tgt}"
-    )
+    assert max_tgt_diff < 1e-5, f"(c) EMA target diverges: max_abs={max_tgt_diff:.3e} key={worst_tgt}"
 
     print("\n  PASS: (a) loss, (b) params, (c) EMA all within spec.")

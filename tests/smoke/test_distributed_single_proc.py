@@ -37,7 +37,7 @@ mx = pytest.importorskip("mlx.core")
 mx_nn = pytest.importorskip("mlx.nn")
 mx_opt = pytest.importorskip("mlx.optimizers")
 
-from mlx.utils import tree_flatten, tree_unflatten  # noqa: E402
+from mlx.utils import tree_flatten, tree_unflatten
 
 # ---------------------------------------------------------------------------
 # Tiny geometry — mirrors test_overfit_one_batch.py / test_train_step_parity.py
@@ -71,6 +71,7 @@ _CLIP_SHAPE = (_BATCH, 3, _NUM_FRAMES, _IMG[0], _IMG[1])
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
 
 def _enc_kwargs():
     return dict(
@@ -111,8 +112,8 @@ def _pred_kwargs():
 
 
 def _build_models():
-    from vjepa2_core_mlx.models.vision_transformer import VisionTransformer
     from vjepa2_core_mlx.models.predictor import VisionTransformerPredictor
+    from vjepa2_core_mlx.models.vision_transformer import VisionTransformer
 
     enc = VisionTransformer(**_enc_kwargs())
     pred = VisionTransformerPredictor(**_pred_kwargs())
@@ -174,6 +175,7 @@ def _run_steps(enc, pred, target, n_steps, group=None):
 # Test 1: group=None vs size-1 group — loss trajectories must be identical
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.smoke
 def test_group_none_vs_size1_identical_loss():
     """world_size=1 no-regression: group from init_distributed() must be a no-op.
@@ -215,12 +217,11 @@ def test_group_none_vs_size1_identical_loss():
     print(f"  losses (group=size1): {[f'{v:.6f}' for v in losses_b]}")
 
     assert len(losses_a) == len(losses_b) == N_STEPS
-    for step_i, (la, lb) in enumerate(zip(losses_a, losses_b)):
+    for step_i, (la, lb) in enumerate(zip(losses_a, losses_b, strict=False)):
         assert math.isfinite(la), f"group=None loss[{step_i}] not finite: {la}"
         assert math.isfinite(lb), f"group=size1 loss[{step_i}] not finite: {lb}"
         assert abs(la - lb) < 1e-5, (
-            f"Loss mismatch at step {step_i}: group=None={la:.8f}, "
-            f"group=size1={lb:.8f}, diff={abs(la-lb):.2e}"
+            f"Loss mismatch at step {step_i}: group=None={la:.8f}, group=size1={lb:.8f}, diff={abs(la - lb):.2e}"
         )
 
     print("  PASS: loss trajectories identical — size-1 group is a strict no-op.")
@@ -229,6 +230,7 @@ def test_group_none_vs_size1_identical_loss():
 # ---------------------------------------------------------------------------
 # Test 2: loader sharding — disjoint, union = full dataset
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.smoke
 def test_loader_sharding_disjoint():
@@ -240,13 +242,15 @@ def test_loader_sharding_disjoint():
     """
     from vjepa2_core_mlx.training.data.loader import make_dataloader
 
-    N = 20       # dataset size
-    BS = 1       # batch_size=1 so we see every individual index
+    N = 20  # dataset size
+    BS = 1  # batch_size=1 so we see every individual index
 
     class _IntDataset:
         """Trivial dataset: item i = ([arr_with_value_i], i, [i])."""
+
         def __len__(self):
             return N
+
         def __getitem__(self, i):
             # DataLoader._collate_no_masks expects (clips_list, label, clip_indices)
             # where clips_list[0] is a (C,T,H,W) shaped array.
@@ -260,7 +264,7 @@ def test_loader_sharding_disjoint():
             ds,
             batch_size=BS,
             collator=None,
-            shuffle=False,    # deterministic order for this test
+            shuffle=False,  # deterministic order for this test
             drop_last=False,
             seed=0,
             rank=rank,
@@ -281,9 +285,7 @@ def test_loader_sharding_disjoint():
     set_r0 = set(labels_r0)
     set_r1 = set(labels_r1)
     overlap = set_r0 & set_r1
-    assert len(overlap) == 0, (
-        f"Shards overlap! Common items: {overlap}"
-    )
+    assert len(overlap) == 0, f"Shards overlap! Common items: {overlap}"
 
     # --- Union covers 0..N-1 (DistributedSampler may pad with wrap-around,
     #     so the union might include duplicates for padding; the ORIGINAL indices
@@ -291,16 +293,13 @@ def test_loader_sharding_disjoint():
     union = set_r0 | set_r1
     all_items = set(range(N))
     missing = all_items - union
-    assert len(missing) == 0, (
-        f"Some dataset items were not seen by either rank: {missing}"
-    )
+    assert len(missing) == 0, f"Some dataset items were not seen by either rank: {missing}"
 
     print(f"  Union covers all {N} items. No overlap. PASS.")
 
     # --- world_size=1 yields all items (no-regression) ---
     labels_single = _collect_labels(rank=0, world_size=1)
     assert set(labels_single) == all_items, (
-        f"world_size=1 did not yield all items: "
-        f"missing={all_items - set(labels_single)}"
+        f"world_size=1 did not yield all items: missing={all_items - set(labels_single)}"
     )
     print(f"  world_size=1: {len(labels_single)} items seen (all {N}). PASS.")

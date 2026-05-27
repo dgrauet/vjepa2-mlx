@@ -17,21 +17,18 @@ import pytest
 
 pytest.importorskip("torch")
 
+import mlx.core as mx
 import numpy as np
 import torch
-
-import mlx.core as mx
+from _helpers import assert_parity, make_seeded_input  # ty: ignore[unresolved-import]
 from mlx.utils import tree_flatten as mx_tree_flatten
-
-from _helpers import assert_parity, make_seeded_input  # noqa: E402
 
 v2_mx = pytest.importorskip(
     "vjepa2_core_mlx.v2.models.utils.modules",
     reason="V-JEPA 2.0 MLX modules not yet ported",
 )
 
-from src.models.utils import modules as pt  # noqa: E402  (upstream 2.0 reference)
-
+from src.models.utils import modules as pt  # ty: ignore[unresolved-import]
 
 # ---------------------------------------------------------------------------
 # Test 1 -- rotate_queries_or_keys (2-arg, 2.0 tile semantics)
@@ -81,7 +78,7 @@ def test_rotate_queries_or_keys_differs_from_interleave():
     # Build the interleave variant inline (repeat_interleave: [s0,s0,s1,s1,...])
     D = 8
     omega = mx.arange(D // 2, dtype=mx.float32) / (D / 2.0)
-    omega = 1.0 / 10000 ** omega
+    omega = 1.0 / 10000**omega
     freq = pos_mx[..., None] * omega  # (N, D/2)
     emb_sin_il = mx.repeat(mx.sin(freq), 2, axis=-1)  # (N, D)
     emb_cos_il = mx.repeat(mx.cos(freq), 2, axis=-1)

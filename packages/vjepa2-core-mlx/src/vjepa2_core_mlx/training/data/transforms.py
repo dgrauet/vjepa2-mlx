@@ -42,31 +42,32 @@ so results are reproducible under ``numpy.random.seed()``.
 from __future__ import annotations
 
 import math
-from typing import Sequence, Tuple, Union
+from collections.abc import Sequence
 
 import cv2
 import numpy as np
 
-__all__ = ["make_train_transforms", "VideoTransform"]
+__all__ = ["VideoTransform", "make_train_transforms"]
 
 # ---------------------------------------------------------------------------
 # Type aliases
 # ---------------------------------------------------------------------------
 
-_ClipInput = Union[np.ndarray, Sequence]  # (T,H,W,C) uint8 or list of HWC frames
+_ClipInput = np.ndarray | Sequence  # (T,H,W,C) uint8 or list of HWC frames
 
 
 # ---------------------------------------------------------------------------
 # Spatial-crop helpers  (mirrors upstream _get_param_spatial_crop)
 # ---------------------------------------------------------------------------
 
+
 def _get_param_spatial_crop(
-    scale: Tuple[float, float],
-    ratio: Tuple[float, float],
+    scale: tuple[float, float],
+    ratio: tuple[float, float],
     height: int,
     width: int,
     num_repeat: int = 10,
-) -> Tuple[int, int, int, int]:
+) -> tuple[int, int, int, int]:
     """Sample (i, j, h, w) crop parameters using Inception-style area sampling.
 
     Exactly matches ``_get_param_spatial_crop`` from the reference
@@ -123,12 +124,13 @@ def _resize_frame(frame_chw: np.ndarray, target_h: int, target_w: int) -> np.nda
 # random_resized_crop  (mirrors upstream, operates on C T H W float32)
 # ---------------------------------------------------------------------------
 
+
 def random_resized_crop(
     images: np.ndarray,
     target_height: int,
     target_width: int,
-    scale: Tuple[float, float] = (0.8, 1.0),
-    ratio: Tuple[float, float] = (3.0 / 4.0, 4.0 / 3.0),
+    scale: tuple[float, float] = (0.8, 1.0),
+    ratio: tuple[float, float] = (3.0 / 4.0, 4.0 / 3.0),
 ) -> np.ndarray:
     """Random-resized crop applied consistently to all frames.
 
@@ -164,12 +166,13 @@ def random_resized_crop(
 # random_resized_crop_with_shift  (mirrors upstream motion-shift variant)
 # ---------------------------------------------------------------------------
 
+
 def random_resized_crop_with_shift(
     images: np.ndarray,
     target_height: int,
     target_width: int,
-    scale: Tuple[float, float] = (0.8, 1.0),
-    ratio: Tuple[float, float] = (3.0 / 4.0, 4.0 / 3.0),
+    scale: tuple[float, float] = (0.8, 1.0),
+    ratio: tuple[float, float] = (3.0 / 4.0, 4.0 / 3.0),
 ) -> np.ndarray:
     """Random-resized crop with per-frame linearly interpolated crop boxes.
 
@@ -214,6 +217,7 @@ def random_resized_crop_with_shift(
 # Normalisation helper  (mirrors _tensor_normalize_inplace)
 # ---------------------------------------------------------------------------
 
+
 def _normalize(
     images: np.ndarray,
     mean: np.ndarray,
@@ -242,6 +246,7 @@ def _normalize(
 # ---------------------------------------------------------------------------
 # VideoTransform
 # ---------------------------------------------------------------------------
+
 
 class VideoTransform:
     """Train-time video augmentation transform.
@@ -276,13 +281,13 @@ class VideoTransform:
     def __init__(
         self,
         crop_size: int = 224,
-        random_resize_scale: Tuple[float, float] = (0.3, 1.0),
-        random_resize_aspect_ratio: Tuple[float, float] = (3 / 4, 4 / 3),
+        random_resize_scale: tuple[float, float] = (0.3, 1.0),
+        random_resize_aspect_ratio: tuple[float, float] = (3 / 4, 4 / 3),
         random_horizontal_flip: bool = True,
         auto_augment: bool = False,
         motion_shift: bool = False,
         reprob: float = 0.0,
-        normalize: Tuple[Tuple[float, float, float], Tuple[float, float, float]] = (
+        normalize: tuple[tuple[float, float, float], tuple[float, float, float]] = (
             (0.485, 0.456, 0.406),
             (0.229, 0.224, 0.225),
         ),
@@ -312,9 +317,7 @@ class VideoTransform:
         self.mean = np.array(normalize[0], dtype=np.float32) * 255.0
         self.std = np.array(normalize[1], dtype=np.float32) * 255.0
 
-        self._spatial_transform = (
-            random_resized_crop_with_shift if motion_shift else random_resized_crop
-        )
+        self._spatial_transform = random_resized_crop_with_shift if motion_shift else random_resized_crop
 
     def __call__(self, buffer: _ClipInput) -> np.ndarray:
         """Apply transforms to a video clip.
@@ -336,8 +339,8 @@ class VideoTransform:
             buffer = np.stack([np.asarray(f) for f in buffer], axis=0)
 
         # Ensure float32 and layout (C, T, H, W) — matches upstream permute(3,0,1,2)
-        buffer = buffer.astype(np.float32)      # T H W C
-        buffer = buffer.transpose(3, 0, 1, 2)   # C T H W
+        buffer = buffer.astype(np.float32)  # T H W C
+        buffer = buffer.transpose(3, 0, 1, 2)  # C T H W
 
         # --- Spatial crop + resize ---
         buffer = self._spatial_transform(
@@ -349,9 +352,8 @@ class VideoTransform:
         )  # C T crop_size crop_size
 
         # --- Optional horizontal flip (whole clip) ---
-        if self.random_horizontal_flip:
-            if np.random.uniform() < 0.5:
-                buffer = buffer[:, :, :, ::-1].copy()
+        if self.random_horizontal_flip and np.random.uniform() < 0.5:
+            buffer = buffer[:, :, :, ::-1].copy()
 
         # --- Normalise: (x - mean*255) / (std*255) ---
         buffer = _normalize(buffer, self.mean, self.std)
@@ -363,15 +365,16 @@ class VideoTransform:
 # Factory function  (mirrors upstream make_transforms)
 # ---------------------------------------------------------------------------
 
+
 def make_train_transforms(
     crop_size: int = 224,
-    random_resize_scale: Tuple[float, float] = (0.3, 1.0),
-    random_resize_aspect_ratio: Tuple[float, float] = (3 / 4, 4 / 3),
+    random_resize_scale: tuple[float, float] = (0.3, 1.0),
+    random_resize_aspect_ratio: tuple[float, float] = (3 / 4, 4 / 3),
     random_horizontal_flip: bool = True,
     auto_augment: bool = False,
     motion_shift: bool = False,
     reprob: float = 0.0,
-    normalize: Tuple[Tuple[float, float, float], Tuple[float, float, float]] = (
+    normalize: tuple[tuple[float, float, float], tuple[float, float, float]] = (
         (0.485, 0.456, 0.406),
         (0.229, 0.224, 0.225),
     ),

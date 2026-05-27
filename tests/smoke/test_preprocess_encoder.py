@@ -17,8 +17,11 @@ def test_preprocess_then_encode_image():
     x = pre(img)  # (1, 3, 1, 384, 384)
     assert x.shape == (1, 3, 1, 384, 384)
     model = vt.vit_large_rope(
-        img_size=(384, 384), num_frames=64, tubelet_size=2,
-        img_temporal_dim_size=1, interpolate_rope=True,
+        img_size=(384, 384),
+        num_frames=64,
+        tubelet_size=2,
+        img_temporal_dim_size=1,
+        interpolate_rope=True,
     )
     out = model(x)
     assert out.shape[0] == 1 and out.shape[-1] == 1024

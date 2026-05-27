@@ -37,12 +37,8 @@ torch = pytest.importorskip("torch")
 # Paths (override via env vars)
 # --------------------------------------------------------------------------- #
 
-_VITL_PT = Path(
-    os.environ.get("VJEPA2_V2_ENCODER_CKPT", Path.home() / "Work/.vjepa2-weights/vitl.pt")
-)
-_SSV2_PT = Path(
-    os.environ.get("VJEPA2_SSV2_PROBE_CKPT", Path.home() / "Work/.vjepa2-weights/ssv2-vitl.pt")
-)
+_VITL_PT = Path(os.environ.get("VJEPA2_V2_ENCODER_CKPT", Path.home() / "Work/.vjepa2-weights/vitl.pt"))
+_SSV2_PT = Path(os.environ.get("VJEPA2_SSV2_PROBE_CKPT", Path.home() / "Work/.vjepa2-weights/ssv2-vitl.pt"))
 _MLX_DIR = Path(
     os.environ.get(
         "VJEPA2_SSV2_MLX_WEIGHTS_DIR",
@@ -52,12 +48,7 @@ _MLX_DIR = Path(
 _ENCODER_SF = _MLX_DIR / "encoder.safetensors"
 _PROBE_SF = _MLX_DIR / "ssv2_probe.safetensors"
 
-_WEIGHTS_PRESENT = (
-    _VITL_PT.exists()
-    and _SSV2_PT.exists()
-    and _ENCODER_SF.exists()
-    and _PROBE_SF.exists()
-)
+_WEIGHTS_PRESENT = _VITL_PT.exists() and _SSV2_PT.exists() and _ENCODER_SF.exists() and _PROBE_SF.exists()
 
 pytestmark = [
     pytest.mark.parity,
@@ -99,8 +90,7 @@ _THRESH = 1e-3
 @pytest.fixture(scope="module")
 def pt_encoder():
     """PyTorch V-JEPA 2.0 ViT-L encoder loaded from vitl.pt[target_encoder]."""
-    import torch.nn as torch_nn
-    from src.models import vision_transformer as ptvt
+    from src.models import vision_transformer as ptvt  # ty: ignore[unresolved-import]
 
     raw = torch.load(str(_VITL_PT), map_location="cpu", weights_only=False)
     # Strip module. / backbone. prefixes that appear in the checkpoint.
@@ -121,7 +111,7 @@ def pt_encoder():
 @pytest.fixture(scope="module")
 def pt_classifier():
     """PyTorch AttentiveClassifier loaded from ssv2-vitl.pt[classifiers][0]."""
-    from src.models.attentive_pooler import AttentiveClassifier as PTClf
+    from src.models.attentive_pooler import AttentiveClassifier as PTClf  # ty: ignore[unresolved-import]
 
     raw = torch.load(str(_SSV2_PT), map_location="cpu", weights_only=False)
     raw_sd = raw["classifiers"][0]
@@ -140,12 +130,13 @@ def pt_classifier():
 def mlx_encoder():
     """MLX ViT-L encoder loaded from encoder.safetensors."""
     from mlx.utils import tree_unflatten
+
     from vjepa2_core_mlx.v2.models.vision_transformer import vit_large
 
     model = vit_large(**_ENC_CFG)
     # Load and strip the 'encoder.' prefix
     weights = mx.load(str(_ENCODER_SF))
-    stripped = {k[len("encoder."):]: v for k, v in weights.items() if k.startswith("encoder.")}
+    stripped = {k[len("encoder.") :]: v for k, v in weights.items() if k.startswith("encoder.")}
     model.update(tree_unflatten(list(stripped.items())))
     mx.synchronize()
     return model
@@ -155,12 +146,13 @@ def mlx_encoder():
 def mlx_classifier():
     """MLX AttentiveClassifier loaded from ssv2_probe.safetensors."""
     from mlx.utils import tree_unflatten
+
     from vjepa2_core_mlx.v2.models.attentive_pooler import AttentiveClassifier
 
     model = AttentiveClassifier(**_PROBE_CFG)
     # Load and strip the 'ssv2_probe.' prefix
     weights = mx.load(str(_PROBE_SF))
-    stripped = {k[len("ssv2_probe."):]: v for k, v in weights.items() if k.startswith("ssv2_probe.")}
+    stripped = {k[len("ssv2_probe.") :]: v for k, v in weights.items() if k.startswith("ssv2_probe.")}
     model.update(tree_unflatten(list(stripped.items())))
     mx.synchronize()
     return model
@@ -202,12 +194,12 @@ def test_v2_ssv2_e2e_parity(pt_encoder, pt_classifier, mlx_encoder, mlx_classifi
     # --- PyTorch forward ---
     with torch.no_grad():
         pt_enc_feats = pt_encoder(_np_to_pt(clip_np))  # (1, N, 1024)
-        pt_logits = pt_classifier(pt_enc_feats)          # (1, 174)
+        pt_logits = pt_classifier(pt_enc_feats)  # (1, 174)
     pt_logits_np = _pt_to_np(pt_logits)
 
     # --- MLX forward ---
     mx_enc_feats = mlx_encoder(mx.array(clip_np))  # (1, N, 1024)
-    mx_logits = mlx_classifier(mx_enc_feats)         # (1, 174)
+    mx_logits = mlx_classifier(mx_enc_feats)  # (1, 174)
     mx.synchronize()
     mx_logits_np = np.array(mx_logits)
 
@@ -223,27 +215,21 @@ def test_v2_ssv2_e2e_parity(pt_encoder, pt_classifier, mlx_encoder, mlx_classifi
     )
 
     # Shape checks
-    assert pt_logits_np.shape == (1, 174), (
-        f"PT logits shape {pt_logits_np.shape} != (1, 174)"
-    )
-    assert mx_logits_np.shape == (1, 174), (
-        f"MLX logits shape {mx_logits_np.shape} != (1, 174)"
-    )
+    assert pt_logits_np.shape == (1, 174), f"PT logits shape {pt_logits_np.shape} != (1, 174)"
+    assert mx_logits_np.shape == (1, 174), f"MLX logits shape {mx_logits_np.shape} != (1, 174)"
 
     # Parity -- bisect on failure before raising
     if max_abs >= _THRESH or pt_argmax != mx_argmax:
         _isolate(
-            pt_encoder, pt_classifier,
-            mlx_encoder, mlx_classifier,
+            pt_encoder,
+            pt_classifier,
+            mlx_encoder,
+            mlx_classifier,
             clip_np,
         )
 
-    assert max_abs < _THRESH, (
-        f"[SSv2 e2e] logits diverge: max_abs={max_abs:.3e} >= {_THRESH:.0e}"
-    )
-    assert pt_argmax == mx_argmax, (
-        f"[SSv2 e2e] argmax mismatch: PT={pt_argmax}  MLX={mx_argmax}"
-    )
+    assert max_abs < _THRESH, f"[SSv2 e2e] logits diverge: max_abs={max_abs:.3e} >= {_THRESH:.0e}"
+    assert pt_argmax == mx_argmax, f"[SSv2 e2e] argmax mismatch: PT={pt_argmax}  MLX={mx_argmax}"
 
 
 # --------------------------------------------------------------------------- #
@@ -268,9 +254,7 @@ def _isolate(pt_encoder, pt_classifier, mlx_encoder, mlx_classifier, clip_np):
     enc_np_mx = np.array(enc_feats_mx)
 
     if enc_np_pt.shape != enc_np_mx.shape:
-        lines.append(
-            f"  encoder output  SHAPE MISMATCH pt={enc_np_pt.shape} mx={enc_np_mx.shape}"
-        )
+        lines.append(f"  encoder output  SHAPE MISMATCH pt={enc_np_pt.shape} mx={enc_np_mx.shape}")
     else:
         enc_max_abs = float(np.max(np.abs(enc_np_pt - enc_np_mx)))
         flag = "  <-- ENCODER DIVERGES" if enc_max_abs >= _THRESH else ""
@@ -290,9 +274,7 @@ def _isolate(pt_encoder, pt_classifier, mlx_encoder, mlx_classifier, clip_np):
     logits_mx_np = np.array(mx_logits_shared)
 
     if logits_pt_np.shape != logits_mx_np.shape:
-        lines.append(
-            f"  classifier      SHAPE MISMATCH pt={logits_pt_np.shape} mx={logits_mx_np.shape}"
-        )
+        lines.append(f"  classifier      SHAPE MISMATCH pt={logits_pt_np.shape} mx={logits_mx_np.shape}")
     else:
         clf_max_abs = float(np.max(np.abs(logits_pt_np - logits_mx_np)))
         flag = "  <-- CLASSIFIER DIVERGES" if clf_max_abs >= _THRESH else ""

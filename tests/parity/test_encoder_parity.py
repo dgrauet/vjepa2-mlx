@@ -50,11 +50,9 @@ pytestmark = pytest.mark.parity
 
 pytest.importorskip("torch")
 
-import torch  # noqa: E402
-
-import mlx.core as mx  # noqa: E402
-
-from _helpers import (  # noqa: E402
+import mlx.core as mx
+import torch
+from _helpers import (  # ty: ignore[unresolved-import]
     assert_parity,
     make_seeded_input,
     mx_to_np,
@@ -65,10 +63,9 @@ mx_vit_mod = pytest.importorskip(
     reason="MLX vision_transformer.py not ported yet",
 )
 
-import mlx.nn as mlx_nn  # noqa: E402
-import torch.nn as torch_nn  # noqa: E402
-
-from app.vjepa_2_1.models.vision_transformer import (  # noqa: E402
+import mlx.nn as mlx_nn
+import torch.nn as torch_nn
+from app.vjepa_2_1.models.vision_transformer import (  # ty: ignore[unresolved-import]
     VisionTransformer as PTVisionTransformer,
 )
 
@@ -222,12 +219,22 @@ def _isolate_and_report(copy_pt_into_mx, x_np):
         # --- per-block ---
         for i in range(_DEPTH):
             x_pt, _ = pt.blocks[i](
-                x_pt, mask=None, T=T, H_patches=H_patches,
-                W_patches=W_patches, return_attn=False, mode="video",
+                x_pt,
+                mask=None,
+                T=T,
+                H_patches=H_patches,
+                W_patches=W_patches,
+                return_attn=False,
+                mode="video",
             )
             x_mx, _ = mxm.blocks[i](
-                x_mx, mask=None, T=T, H_patches=H_patches,
-                W_patches=W_patches, return_attn=False, mode="video",
+                x_mx,
+                mask=None,
+                T=T,
+                H_patches=H_patches,
+                W_patches=W_patches,
+                return_attn=False,
+                mode="video",
             )
             _eval(x_mx)
             cmp(f"after block {i}", x_pt, x_mx)

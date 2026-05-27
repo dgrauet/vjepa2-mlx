@@ -19,20 +19,15 @@ import pytest
 
 pytest.importorskip("torch")
 
-import numpy as np
-import torch
-
 import mlx.core as mx
-import mlx.nn as nn
+import torch
+from _helpers import assert_parity, load_pt_state_into_mx, make_seeded_input  # ty: ignore[unresolved-import]
 from mlx.utils import tree_flatten as mx_tree_flatten
-
-from _helpers import assert_parity, make_seeded_input, load_pt_state_into_mx  # noqa: E402
 
 # --------------------------------------------------------------------------- #
 # Import upstream oracle + MLX port (skip if not available)
 # --------------------------------------------------------------------------- #
-
-from src.models.attentive_pooler import AttentiveClassifier as PTClf  # noqa: E402
+from src.models.attentive_pooler import AttentiveClassifier as PTClf  # ty: ignore[unresolved-import]
 
 mx_ap = pytest.importorskip(
     "vjepa2_core_mlx.v2.models.attentive_pooler",
@@ -49,13 +44,13 @@ MXPooler = mx_ap.AttentivePooler
 _EMBED_DIM = 1024
 _NUM_HEADS = 16
 _NUM_CLASSES = 174
-_DEPTH = 1        # depth=1: no self-attn blocks; only the CrossAttentionBlock
+_DEPTH = 1  # depth=1: no self-attn blocks; only the CrossAttentionBlock
 _MLP_RATIO = 4.0
 _QKV_BIAS = True
 _COMPLETE_BLOCK = True
 
 _B = 1
-_SEQ_LEN = 256    # matches checkpoint description: (1, 256, 1024) input features
+_SEQ_LEN = 256  # matches checkpoint description: (1, 256, 1024) input features
 
 
 # --------------------------------------------------------------------------- #
@@ -150,9 +145,7 @@ def test_attentive_classifier_attribute_layout():
 
     # Pooler attributes
     assert hasattr(pooler, "query_tokens"), "AttentivePooler must expose .query_tokens"
-    assert hasattr(pooler, "cross_attention_block"), (
-        "AttentivePooler must expose .cross_attention_block"
-    )
+    assert hasattr(pooler, "cross_attention_block"), "AttentivePooler must expose .cross_attention_block"
     assert hasattr(pooler, "blocks"), "AttentivePooler must expose .blocks"
 
     # query_tokens shape: (1, num_queries, embed_dim)
@@ -167,14 +160,11 @@ def test_attentive_classifier_attribute_layout():
     assert hasattr(cab.xattn, "kv"), "xattn must expose .kv (Linear)"
 
     # depth=1: blocks is None
-    assert pooler.blocks is None, (
-        f"depth={_DEPTH} -> blocks should be None, got {type(pooler.blocks)}"
-    )
+    assert pooler.blocks is None, f"depth={_DEPTH} -> blocks should be None, got {type(pooler.blocks)}"
 
     # linear shape: (num_classes, embed_dim) weight
     assert mx_clf.linear.weight.shape == (_NUM_CLASSES, _EMBED_DIM), (
-        f"linear.weight shape {mx_clf.linear.weight.shape} != "
-        f"({_NUM_CLASSES}, {_EMBED_DIM})"
+        f"linear.weight shape {mx_clf.linear.weight.shape} != ({_NUM_CLASSES}, {_EMBED_DIM})"
     )
 
 
@@ -200,9 +190,7 @@ def test_attentive_classifier_forward_parity():
     mx_out = mx_clf(mx.array(x_np))
     mx.eval(mx_out)
 
-    assert pt_out.shape == torch.Size([_B, _NUM_CLASSES]), (
-        f"PT output shape {pt_out.shape} unexpected"
-    )
+    assert pt_out.shape == torch.Size([_B, _NUM_CLASSES]), f"PT output shape {pt_out.shape} unexpected"
 
     assert_parity(pt_out, mx_out, threshold=5e-5, name="AttentiveClassifier logits")
 
@@ -238,16 +226,12 @@ def test_attentive_classifier_depth2_parity():
     pt_keys = set(pt_clf.state_dict().keys())
     mx_keys = {k for k, _ in mx_tree_flatten(mx_clf.parameters())}
     assert pt_keys == mx_keys, (
-        "depth=2 key-set mismatch:\n"
-        f"  PT only : {sorted(pt_keys - mx_keys)}\n"
-        f"  MLX only: {sorted(mx_keys - pt_keys)}"
+        f"depth=2 key-set mismatch:\n  PT only : {sorted(pt_keys - mx_keys)}\n  MLX only: {sorted(mx_keys - pt_keys)}"
     )
 
     # Blocks should be a list of length 1 (depth - 1)
     assert mx_clf.pooler.blocks is not None, "depth=2 -> blocks must not be None"
-    assert len(mx_clf.pooler.blocks) == 1, (
-        f"depth=2 -> expected 1 block, got {len(mx_clf.pooler.blocks)}"
-    )
+    assert len(mx_clf.pooler.blocks) == 1, f"depth=2 -> expected 1 block, got {len(mx_clf.pooler.blocks)}"
 
     # Copy weights + forward parity
     load_pt_state_into_mx(mx_clf, pt_clf.state_dict())
@@ -275,7 +259,7 @@ def test_attentive_pooler_no_complete_block_parity():
     Verifies key-set equality and forward parity when the pooler uses a bare
     CrossAttention (no norm, no residual, no MLP).
     """
-    from src.models.attentive_pooler import AttentivePooler as PTPooler
+    from src.models.attentive_pooler import AttentivePooler as PTPooler  # ty: ignore[unresolved-import]
 
     pooler_kwargs = dict(
         num_queries=1,

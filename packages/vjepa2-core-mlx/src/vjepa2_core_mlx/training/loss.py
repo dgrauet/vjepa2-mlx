@@ -38,7 +38,7 @@ Both can be added later as keyword flags without changing the core signature.
 
 from __future__ import annotations
 
-from typing import Sequence
+from collections.abc import Sequence
 
 import mlx.core as mx
 
@@ -102,8 +102,8 @@ def jepa_loss(
 
     loss = mx.array(0.0)
     n = 0
-    for zi, hi in zip(z_pred, h):
-        for zij, hij in zip(zi, hi):
+    for zi, hi in zip(z_pred, h, strict=False):
+        for zij, hij in zip(zi, hi, strict=False):
             # Upstream: torch.mean(torch.abs(zij - hij) ** loss_exp) / loss_exp
             loss = loss + mx.mean(mx.abs(zij - hij) ** loss_exp) / loss_exp
             n += 1

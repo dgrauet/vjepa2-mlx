@@ -61,7 +61,7 @@ def cleaned_state_dict():
 
 
 def _build_pt(cleaned, **extra):
-    from app.vjepa_2_1.models import vision_transformer as ptvt
+    from app.vjepa_2_1.models import vision_transformer as ptvt  # ty: ignore[unresolved-import]
 
     p = ptvt.vit_large(use_rope=True, **{**_CFG, **extra})
     missing, unexpected = p.load_state_dict(cleaned, strict=False)
@@ -79,9 +79,7 @@ def _build_mlx(**extra):
 def _diff(pt_out, mlx_out) -> float:
     """Max abs diff; handles single-tensor and list (out_layers) outputs."""
     if isinstance(pt_out, (list, tuple)):
-        return max(
-            float(np.abs(a.numpy() - np.array(b)).max()) for a, b in zip(pt_out, mlx_out)
-        )
+        return max(float(np.abs(a.numpy() - np.array(b)).max()) for a, b in zip(pt_out, mlx_out, strict=False))
     return float(np.abs(pt_out.numpy() - np.array(mlx_out)).max())
 
 
@@ -93,10 +91,10 @@ def _run(pt_model, mlx_model, shape):
 
 
 _SHAPES = [
-    ("image-1f", (1, 3, 1, 384, 384)),       # patch_embed_img path
-    ("video-4f", (1, 3, 4, 384, 384)),       # patch_embed (tubelet) path
+    ("image-1f", (1, 3, 1, 384, 384)),  # patch_embed_img path
+    ("video-4f", (1, 3, 4, 384, 384)),  # patch_embed (tubelet) path
     ("video-8f", (1, 3, 8, 384, 384)),
-    ("nonsquare", (1, 3, 4, 256, 384)),       # interpolate_rope non-square
+    ("nonsquare", (1, 3, 4, 256, 384)),  # interpolate_rope non-square
 ]
 
 

@@ -31,16 +31,16 @@ Public API
 from __future__ import annotations
 
 import math
-from typing import Iterator, Optional
+from collections.abc import Iterator
 
 import mlx.core as mx
 import mlx.nn as nn
 from mlx.utils import tree_map
 
-
 # ---------------------------------------------------------------------------
 # init_distributed
 # ---------------------------------------------------------------------------
+
 
 def init_distributed():
     """Initialise mx.distributed and return (group, rank, world_size).
@@ -58,6 +58,7 @@ def init_distributed():
 # ---------------------------------------------------------------------------
 # all_reduce_grads
 # ---------------------------------------------------------------------------
+
 
 def all_reduce_grads(grads, group):
     """Average gradient tree across all ranks.
@@ -81,6 +82,7 @@ def all_reduce_grads(grads, group):
 # ---------------------------------------------------------------------------
 # broadcast_params
 # ---------------------------------------------------------------------------
+
 
 def broadcast_params(model: nn.Module, group, rank: int = 0) -> None:
     """Force all ranks to use rank-0's parameters.
@@ -108,6 +110,7 @@ def broadcast_params(model: nn.Module, group, rank: int = 0) -> None:
 # ---------------------------------------------------------------------------
 # DistributedSampler
 # ---------------------------------------------------------------------------
+
 
 class DistributedSampler:
     """Shard an index range across distributed ranks.
@@ -159,7 +162,7 @@ class DistributedSampler:
         """Set the epoch for reproducible shuffling (must be called before each epoch)."""
         self._epoch = epoch
 
-    def __call__(self, epoch: Optional[int] = None) -> list[int]:
+    def __call__(self, epoch: int | None = None) -> list[int]:
         """Return this rank's shard of indices for ``epoch``.
 
         Parameters

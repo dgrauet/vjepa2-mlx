@@ -78,6 +78,5 @@ def test_patch_embed_3d_forward_shape():
 
     expected_n = (T // _TUBELET) * (H // _PATCH) * (W // _PATCH)  # 2 * 4 * 4 = 32
     assert tuple(out.shape) == (B, expected_n, embed_dim), (
-        f"unexpected PatchEmbed3D shape {out.shape}, expected "
-        f"{(B, expected_n, embed_dim)}"
+        f"unexpected PatchEmbed3D shape {out.shape}, expected {(B, expected_n, embed_dim)}"
     )

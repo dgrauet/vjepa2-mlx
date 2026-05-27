@@ -21,11 +21,9 @@ import pytest
 
 pytest.importorskip("torch")
 
-import torch  # noqa: E402
-
-import mlx.core as mx  # noqa: E402
-
-from _helpers import (  # noqa: E402
+import mlx.core as mx
+import torch
+from _helpers import (  # ty: ignore[unresolved-import]
     assert_parity,
     make_seeded_input,
     mx_to_np,
@@ -37,8 +35,7 @@ mx_modules = pytest.importorskip(
     reason="MLX modules.py not ported yet",
 )
 
-from vjepa_2_1.models.utils import modules as pt_modules  # noqa: E402
-
+from vjepa_2_1.models.utils import modules as pt_modules  # ty: ignore[unresolved-import]
 
 # (B, num_heads, N, D). D=20 matches the per-axis split width for head_dim=64.
 _B, _NUM_HEADS, _N, _D = 2, 2, 8, 20

@@ -34,8 +34,9 @@ import pytest
 
 torch = pytest.importorskip("torch")
 
-from src.masks.multiseq_multiblock3d import MaskCollator as PTC  # type: ignore  # noqa: E402
-from vjepa2_core_mlx.training.masks.multiseq_multiblock3d import (  # noqa: E402
+from src.masks.multiseq_multiblock3d import MaskCollator as PTC  # type: ignore
+
+from vjepa2_core_mlx.training.masks.multiseq_multiblock3d import (
     MaskCollator as MXC,
 )
 
@@ -69,8 +70,8 @@ CFGS_MASK = [
 ]
 
 # Derived grid dimensions
-HEIGHT = CROP_SIZE[0] // PATCH_SIZE   # 4
-WIDTH = CROP_SIZE[1] // PATCH_SIZE    # 4
+HEIGHT = CROP_SIZE[0] // PATCH_SIZE  # 4
+WIDTH = CROP_SIZE[1] // PATCH_SIZE  # 4
 DURATION = NUM_FRAMES // TUBELET_SIZE  # 8
 NUM_PATCHES = DURATION * HEIGHT * WIDTH  # 128
 
@@ -177,9 +178,7 @@ def test_context_target_disjoint():
         enc_set = set(mx_enc[i].tolist())
         pred_set = set(mx_pred[i].tolist())
         overlap = enc_set & pred_set
-        assert len(overlap) == 0, (
-            f"sample {i}: enc ∩ pred has {len(overlap)} overlapping indices"
-        )
+        assert len(overlap) == 0, f"sample {i}: enc ∩ pred has {len(overlap)} overlapping indices"
 
 
 @pytest.mark.parity
@@ -191,9 +190,7 @@ def test_enc_size_in_expected_range():
     for i in range(BATCH_SIZE):
         enc_k = mx_enc.shape[1]
         pred_k = mx_pred.shape[1]
-        assert enc_k + pred_k <= NUM_PATCHES, (
-            f"sample {i}: enc_k={enc_k} + pred_k={pred_k} > num_patches={NUM_PATCHES}"
-        )
+        assert enc_k + pred_k <= NUM_PATCHES, f"sample {i}: enc_k={enc_k} + pred_k={pred_k} > num_patches={NUM_PATCHES}"
         assert enc_k > 0
         assert pred_k > 0
 
@@ -230,12 +227,8 @@ def test_full_complement_mode():
         enc_set = set(mx_enc[i].tolist())
         pred_set = set(mx_pred[i].tolist())
         all_patches = set(range(NUM_PATCHES))
-        assert enc_set | pred_set == all_patches, (
-            f"sample {i}: enc ∪ pred != all patches in full_complement mode"
-        )
-        assert enc_set & pred_set == set(), (
-            f"sample {i}: enc ∩ pred != empty in full_complement mode"
-        )
+        assert enc_set | pred_set == all_patches, f"sample {i}: enc ∪ pred != all patches in full_complement mode"
+        assert enc_set & pred_set == set(), f"sample {i}: enc ∩ pred != empty in full_complement mode"
 
 
 @pytest.mark.parity
@@ -267,12 +260,8 @@ def test_inv_block_swaps_enc_pred():
 
     # inv_block swaps the return, so inv_enc should be the predicted block
     # and inv_pred should be the context.  Shapes must be swapped relative to normal.
-    assert inv_enc.shape == norm_pred.shape, (
-        f"inv_enc shape {inv_enc.shape} != norm_pred shape {norm_pred.shape}"
-    )
-    assert inv_pred.shape == norm_enc.shape, (
-        f"inv_pred shape {inv_pred.shape} != norm_enc shape {norm_enc.shape}"
-    )
+    assert inv_enc.shape == norm_pred.shape, f"inv_enc shape {inv_enc.shape} != norm_pred shape {norm_pred.shape}"
+    assert inv_pred.shape == norm_enc.shape, f"inv_pred shape {inv_pred.shape} != norm_enc shape {norm_enc.shape}"
 
 
 @pytest.mark.parity
