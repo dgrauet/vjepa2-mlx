@@ -113,22 +113,14 @@ class VisionTransformer(nn.Module):
                 in_chans=in_chans,
                 embed_dim=embed_dim,
             )
-            self.num_patches = (
-                (num_frames // tubelet_size)
-                * (img_size[0] // patch_size)
-                * (img_size[1] // patch_size)
-            )
+            self.num_patches = (num_frames // tubelet_size) * (img_size[0] // patch_size) * (img_size[1] // patch_size)
         else:
-            self.patch_embed = PatchEmbed(
-                patch_size=patch_size, in_chans=in_chans, embed_dim=embed_dim
-            )
+            self.patch_embed = PatchEmbed(patch_size=patch_size, in_chans=in_chans, embed_dim=embed_dim)
             self.num_patches = (img_size[0] // patch_size) * (img_size[1] // patch_size)
 
         if self.img_temporal_dim_size is not None:
             if not isinstance(self.img_temporal_dim_size, int):
-                raise ValueError(
-                    f"img_temporal_dim_size must be an int, got {self.img_temporal_dim_size}"
-                )
+                raise ValueError(f"img_temporal_dim_size must be an int, got {self.img_temporal_dim_size}")
             self.patch_embed_img = PatchEmbed3D(
                 patch_size=patch_size,
                 tubelet_size=1,
@@ -216,10 +208,7 @@ class VisionTransformer(nn.Module):
         return {}
 
     def check_temporal_dim(self, shape) -> bool:
-        if self.img_temporal_dim_size is not None:
-            if shape[2] == self.img_temporal_dim_size:
-                return True
-        return False
+        return self.img_temporal_dim_size is not None and shape[2] == self.img_temporal_dim_size
 
     def __call__(self, x, masks=None, training=False):
         """
@@ -304,62 +293,119 @@ class VisionTransformer(nn.Module):
 
 def vit_tiny(patch_size=16, **kwargs):
     return VisionTransformer(
-        patch_size=patch_size, embed_dim=192, depth=12, num_heads=3, mlp_ratio=4,
-        qkv_bias=True, norm_layer=partial(nn.LayerNorm, eps=1e-6), **kwargs,
+        patch_size=patch_size,
+        embed_dim=192,
+        depth=12,
+        num_heads=3,
+        mlp_ratio=4,
+        qkv_bias=True,
+        norm_layer=partial(nn.LayerNorm, eps=1e-6),
+        **kwargs,
     )
 
 
 def vit_small(patch_size=16, **kwargs):
     return VisionTransformer(
-        patch_size=patch_size, embed_dim=384, depth=12, num_heads=6, mlp_ratio=4,
-        qkv_bias=True, norm_layer=partial(nn.LayerNorm, eps=1e-6), **kwargs,
+        patch_size=patch_size,
+        embed_dim=384,
+        depth=12,
+        num_heads=6,
+        mlp_ratio=4,
+        qkv_bias=True,
+        norm_layer=partial(nn.LayerNorm, eps=1e-6),
+        **kwargs,
     )
 
 
 def vit_base(patch_size=16, **kwargs):
     return VisionTransformer(
-        patch_size=patch_size, embed_dim=768, depth=12, num_heads=12, mlp_ratio=4,
-        qkv_bias=True, norm_layer=partial(nn.LayerNorm, eps=1e-6), **kwargs,
+        patch_size=patch_size,
+        embed_dim=768,
+        depth=12,
+        num_heads=12,
+        mlp_ratio=4,
+        qkv_bias=True,
+        norm_layer=partial(nn.LayerNorm, eps=1e-6),
+        **kwargs,
     )
 
 
 def vit_large(patch_size=16, **kwargs):
     return VisionTransformer(
-        patch_size=patch_size, embed_dim=1024, depth=24, num_heads=16, mlp_ratio=4,
-        qkv_bias=True, norm_layer=partial(nn.LayerNorm, eps=1e-6), **kwargs,
+        patch_size=patch_size,
+        embed_dim=1024,
+        depth=24,
+        num_heads=16,
+        mlp_ratio=4,
+        qkv_bias=True,
+        norm_layer=partial(nn.LayerNorm, eps=1e-6),
+        **kwargs,
     )
 
 
 def vit_large_rope(patch_size=16, **kwargs):
     return VisionTransformer(
-        patch_size=patch_size, embed_dim=1024, depth=24, num_heads=16, mlp_ratio=4,
-        qkv_bias=True, use_rope=True, norm_layer=partial(nn.LayerNorm, eps=1e-6), **kwargs,
+        patch_size=patch_size,
+        embed_dim=1024,
+        depth=24,
+        num_heads=16,
+        mlp_ratio=4,
+        qkv_bias=True,
+        use_rope=True,
+        norm_layer=partial(nn.LayerNorm, eps=1e-6),
+        **kwargs,
     )
 
 
 def vit_huge(patch_size=16, **kwargs):
     return VisionTransformer(
-        patch_size=patch_size, embed_dim=1280, depth=32, num_heads=16, mlp_ratio=4,
-        qkv_bias=True, norm_layer=partial(nn.LayerNorm, eps=1e-6), **kwargs,
+        patch_size=patch_size,
+        embed_dim=1280,
+        depth=32,
+        num_heads=16,
+        mlp_ratio=4,
+        qkv_bias=True,
+        norm_layer=partial(nn.LayerNorm, eps=1e-6),
+        **kwargs,
     )
 
 
 def vit_huge_rope(patch_size=16, **kwargs):
     return VisionTransformer(
-        patch_size=patch_size, embed_dim=1280, depth=32, num_heads=16, mlp_ratio=4,
-        qkv_bias=True, use_rope=True, norm_layer=partial(nn.LayerNorm, eps=1e-6), **kwargs,
+        patch_size=patch_size,
+        embed_dim=1280,
+        depth=32,
+        num_heads=16,
+        mlp_ratio=4,
+        qkv_bias=True,
+        use_rope=True,
+        norm_layer=partial(nn.LayerNorm, eps=1e-6),
+        **kwargs,
     )
 
 
 def vit_giant(patch_size=16, **kwargs):
     return VisionTransformer(
-        patch_size=patch_size, embed_dim=1408, depth=40, num_heads=16, mlp_ratio=48 / 11,
-        qkv_bias=True, norm_layer=partial(nn.LayerNorm, eps=1e-6), **kwargs,
+        patch_size=patch_size,
+        embed_dim=1408,
+        depth=40,
+        num_heads=16,
+        mlp_ratio=48 / 11,
+        qkv_bias=True,
+        norm_layer=partial(nn.LayerNorm, eps=1e-6),
+        **kwargs,
     )
 
 
 def vit_giant_rope(patch_size=16, **kwargs):
     return VisionTransformer(
-        patch_size=patch_size, embed_dim=1408, depth=40, num_heads=16, mlp_ratio=48 / 11,
-        qkv_bias=True, use_rope=True, norm_layer=partial(nn.LayerNorm, eps=1e-6), **kwargs,
+        patch_size=patch_size,
+        embed_dim=1408,
+        depth=40,
+        num_heads=16,
+        mlp_ratio=48 / 11,
+        qkv_bias=True,
+        use_rope=True,
+        norm_layer=partial(nn.LayerNorm, eps=1e-6),
+        **kwargs,
     )

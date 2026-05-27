@@ -27,7 +27,6 @@ Run::
 
 from __future__ import annotations
 
-import copy
 import math
 from functools import partial
 
@@ -38,32 +37,32 @@ mx = pytest.importorskip("mlx.core")
 mx_nn = pytest.importorskip("mlx.nn")
 mx_opt = pytest.importorskip("mlx.optimizers")
 
-from mlx.utils import tree_flatten, tree_unflatten  # noqa: E402
+from mlx.utils import tree_flatten, tree_unflatten
 
 # ---------------------------------------------------------------------------
 # Tiny geometry — mirrors test_train_step_parity.py
 # ---------------------------------------------------------------------------
 
 _EMBED_DIM = 64
-_DEPTH_ENC = 12          # must be 12/24/40/48 for reference PT (mlx ViT allowed values)
+_DEPTH_ENC = 12  # must be 12/24/40/48 for reference PT (mlx ViT allowed values)
 _N_HEADS_ENC = 2
 _PATCH = 16
 _NUM_FRAMES = 4
 _TUBELET = 2
 _IMG = (32, 32)
 _BATCH = 1
-_N_OUT_DIST = 1          # single hierarchical level -> D_hier = 64
+_N_OUT_DIST = 1  # single hierarchical level -> D_hier = 64
 
 _PRED_EMBED_DIM = 48
 _PRED_DEPTH = 4
 _PRED_HEADS = 2
 
 # Fixed masks: 5 context + 3 target  (32x32 / patch16 -> 4 patches/side -> 2 temporal -> 8 total)
-_MASKS_ENC_NP = np.array([[0, 2, 4, 6, 7]], dtype="int32")   # (1, 5)
-_MASKS_PRED_NP = np.array([[1, 3, 5]], dtype="int32")          # (1, 3)
+_MASKS_ENC_NP = np.array([[0, 2, 4, 6, 7]], dtype="int32")  # (1, 5)
+_MASKS_PRED_NP = np.array([[1, 3, 5]], dtype="int32")  # (1, 3)
 
 # Training hyper-params
-_LR = 5e-3          # larger than production to speed up overfit
+_LR = 5e-3  # larger than production to speed up overfit
 _BETAS = (0.9, 0.999)
 _EPS = 1e-8
 _WD = 1e-4
@@ -74,6 +73,7 @@ _CLIP_SHAPE = (_BATCH, 3, _NUM_FRAMES, _IMG[0], _IMG[1])
 # ---------------------------------------------------------------------------
 # Model construction helpers
 # ---------------------------------------------------------------------------
+
 
 def _enc_kwargs():
     return dict(
@@ -115,8 +115,8 @@ def _pred_kwargs():
 
 def _build_models():
     """Return (encoder, predictor, target_encoder) with random-init weights."""
-    from vjepa2_core_mlx.models.vision_transformer import VisionTransformer
     from vjepa2_core_mlx.models.predictor import VisionTransformerPredictor
+    from vjepa2_core_mlx.models.vision_transformer import VisionTransformer
 
     enc = VisionTransformer(**_enc_kwargs())
     pred = VisionTransformerPredictor(**_pred_kwargs())
@@ -161,6 +161,7 @@ def _fixed_inputs():
 # ---------------------------------------------------------------------------
 # Test 1: overfit one batch
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.smoke
 def test_overfit_one_batch():
@@ -208,6 +209,7 @@ def test_overfit_one_batch():
 # Test 2: resume / fine-tune code path
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.smoke
 def test_resume_finetune_path():
     """Fine-tuning init: target starts equal to the online encoder.
@@ -230,22 +232,13 @@ def test_resume_finetune_path():
     _copy_enc_to_target(enc, target)
 
     # Snapshot the initial encoder weights BEFORE the step
-    enc_params_before = {
-        k: np.array(v)
-        for k, v in tree_flatten(enc.parameters())
-    }
-    target_params_before = {
-        k: np.array(v)
-        for k, v in tree_flatten(target.parameters())
-    }
+    enc_params_before = {k: np.array(v) for k, v in tree_flatten(enc.parameters())}
+    target_params_before = {k: np.array(v) for k, v in tree_flatten(target.parameters())}
 
     # Verify target == encoder at init (sanity check for the test setup)
     for k in enc_params_before:
         diff = np.max(np.abs(enc_params_before[k] - target_params_before[k]))
-        assert diff == 0.0, (
-            f"Init failed: encoder and target diverge at '{k}' before any step "
-            f"(max_abs={diff:.2e})"
-        )
+        assert diff == 0.0, f"Init failed: encoder and target diverge at '{k}' before any step (max_abs={diff:.2e})"
 
     step_fn = _make_step_fn(enc, pred, target)
     clips, masks_enc, masks_pred = _fixed_inputs()
@@ -262,30 +255,18 @@ def test_resume_finetune_path():
     assert math.isfinite(loss_val), f"Loss is not finite: {loss_val}"
 
     # 2. Read back target params after EMA
-    target_params_after = {
-        k: np.array(v)
-        for k, v in tree_flatten(target.parameters())
-    }
-    enc_params_after = {
-        k: np.array(v)
-        for k, v in tree_flatten(enc.parameters())
-    }
+    target_params_after = {k: np.array(v) for k, v in tree_flatten(target.parameters())}
+    enc_params_after = {k: np.array(v) for k, v in tree_flatten(enc.parameters())}
 
     # 3. Target params must differ from their initial values (EMA moved them)
     max_target_delta = max(
-        np.max(np.abs(target_params_after[k] - target_params_before[k]))
-        for k in target_params_after
+        np.max(np.abs(target_params_after[k] - target_params_before[k])) for k in target_params_after
     )
-    assert max_target_delta > 0.0, (
-        "EMA update did not move target params (target is still identical to init)"
-    )
+    assert max_target_delta > 0.0, "EMA update did not move target params (target is still identical to init)"
     print(f"  target param max delta after EMA = {max_target_delta:.3e}")
 
     # 4. Target params must differ from the updated encoder (EMA is not a hard copy)
-    max_enc_target_diff = max(
-        np.max(np.abs(enc_params_after[k] - target_params_after[k]))
-        for k in enc_params_after
-    )
+    max_enc_target_diff = max(np.max(np.abs(enc_params_after[k] - target_params_after[k])) for k in enc_params_after)
     assert max_enc_target_diff > 0.0, (
         "Target params are identical to encoder params after EMA — "
         "EMA behaved like a hard copy (momentum=1.0 would do this)"

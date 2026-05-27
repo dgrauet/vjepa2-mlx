@@ -59,7 +59,7 @@ def rotate_queries_or_keys(x, pos):
     # -- compute angle for each position
     omega = mx.arange(D // 2, dtype=x.dtype)
     omega = omega / (D / 2.0)
-    omega = 1.0 / 10000 ** omega  # (D/2,)
+    omega = 1.0 / 10000**omega  # (D/2,)
     freq = pos[..., None] * omega  # (..., N, D/2)  outer product
 
     # -- build sin/cos tables
@@ -94,7 +94,7 @@ class DropPath(nn.Module):
         return x
 
     def extra_repr(self):
-        return "p={}".format(self.drop_prob)
+        return f"p={self.drop_prob}"
 
 
 class MLP(nn.Module):
@@ -168,7 +168,7 @@ class RoPEAttention(nn.Module):
         super().__init__()
         self.num_heads = num_heads
         self.head_dim = head_dim = dim // num_heads
-        self.scale = qk_scale or head_dim ** -0.5
+        self.scale = qk_scale or head_dim**-0.5
         self.qkv = nn.Linear(dim, dim * 3, bias=qkv_bias)
         self.attn_drop = nn.Dropout(attn_drop)
         self.proj = nn.Linear(dim, dim)
@@ -233,16 +233,16 @@ class RoPEAttention(nn.Module):
 
         s = 0
         # Rotate depth
-        qd = rotate_queries_or_keys(q[..., s: s + self.d_dim], pos=d_mask)
-        kd = rotate_queries_or_keys(k[..., s: s + self.d_dim], pos=d_mask)
+        qd = rotate_queries_or_keys(q[..., s : s + self.d_dim], pos=d_mask)
+        kd = rotate_queries_or_keys(k[..., s : s + self.d_dim], pos=d_mask)
         s += self.d_dim
         # Rotate height
-        qh = rotate_queries_or_keys(q[..., s: s + self.h_dim], pos=h_mask)
-        kh = rotate_queries_or_keys(k[..., s: s + self.h_dim], pos=h_mask)
+        qh = rotate_queries_or_keys(q[..., s : s + self.h_dim], pos=h_mask)
+        kh = rotate_queries_or_keys(k[..., s : s + self.h_dim], pos=h_mask)
         s += self.h_dim
         # Rotate width
-        qw = rotate_queries_or_keys(q[..., s: s + self.w_dim], pos=w_mask)
-        kw = rotate_queries_or_keys(k[..., s: s + self.w_dim], pos=w_mask)
+        qw = rotate_queries_or_keys(q[..., s : s + self.w_dim], pos=w_mask)
+        kw = rotate_queries_or_keys(k[..., s : s + self.w_dim], pos=w_mask)
         s += self.w_dim
 
         # Combine rotated dimensions (with unrotated tail if head_dim not fully covered)
@@ -283,7 +283,7 @@ class Attention(nn.Module):
         super().__init__()
         self.num_heads = num_heads
         head_dim = dim // num_heads
-        self.scale = qk_scale or head_dim ** -0.5
+        self.scale = qk_scale or head_dim**-0.5
         self.qkv = nn.Linear(dim, dim * 3, bias=qkv_bias)
         self.attn_drop = nn.Dropout(attn_drop)
         self.proj = nn.Linear(dim, dim)
@@ -380,7 +380,8 @@ class Block(nn.Module):
 
     def __call__(self, x, mask=None, attn_mask=None, T=None, H_patches=None, W_patches=None):
         if self.use_rope:
-            y = self.attn(self.norm1(x), mask=mask, attn_mask=attn_mask, T=T, H_patches=H_patches, W_patches=W_patches)
+            # self.attn is RoPEAttention under use_rope; ty unions to base Attention
+            y = self.attn(self.norm1(x), mask=mask, attn_mask=attn_mask, T=T, H_patches=H_patches, W_patches=W_patches)  # ty: ignore[unknown-argument]
         else:
             y = self.attn(self.norm1(x), mask=mask, attn_mask=attn_mask)
         x = x + self.drop_path(y)
@@ -399,7 +400,7 @@ class CrossAttention(nn.Module):
         super().__init__()
         self.num_heads = num_heads
         head_dim = dim // num_heads
-        self.scale = head_dim ** -0.5
+        self.scale = head_dim**-0.5
         self.q = nn.Linear(dim, dim, bias=qkv_bias)
         self.kv = nn.Linear(dim, int(dim * 2), bias=qkv_bias)
         self.use_sdpa = use_sdpa

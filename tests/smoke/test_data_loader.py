@@ -28,15 +28,14 @@ Tests
 from __future__ import annotations
 
 import csv
-import os
 
 import numpy as np
 import pytest
 
-
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
 
 def _make_test_video(
     path: str,
@@ -71,6 +70,7 @@ def _make_csv(path: str, rows) -> None:
 # Fixtures
 # ---------------------------------------------------------------------------
 
+
 @pytest.fixture(scope="module")
 def video_dir(tmp_path_factory):
     """Create 3 tiny test mp4s and a CSV listing them."""
@@ -91,8 +91,8 @@ def video_dir(tmp_path_factory):
 @pytest.fixture(scope="module")
 def dataset_and_collator(video_dir):
     """Build a VideoDataset + MaskCollator for the standard test geometry."""
-    from vjepa2_core_mlx.training.data.video_dataset import VideoDataset
     from vjepa2_core_mlx.training.data.transforms import make_train_transforms
+    from vjepa2_core_mlx.training.data.video_dataset import VideoDataset
     from vjepa2_core_mlx.training.masks.multiseq_multiblock3d import MaskCollator
 
     np.random.seed(0)
@@ -137,9 +137,11 @@ def dataset_and_collator(video_dir):
 # Tests
 # ---------------------------------------------------------------------------
 
+
 def test_batch_shape(dataset_and_collator):
     """clips.shape == (2, 3, 8, 32, 32) as an mx.array."""
     import mlx.core as mx
+
     from vjepa2_core_mlx.training.data.loader import make_dataloader
 
     ds, collator = dataset_and_collator
@@ -149,15 +151,14 @@ def test_batch_shape(dataset_and_collator):
     clips, masks_enc, masks_pred = batch
 
     assert isinstance(clips, mx.array), f"clips should be mx.array, got {type(clips)}"
-    assert clips.shape == (2, 3, 8, 32, 32), (
-        f"Expected shape (2, 3, 8, 32, 32), got {clips.shape}"
-    )
+    assert clips.shape == (2, 3, 8, 32, 32), f"Expected shape (2, 3, 8, 32, 32), got {clips.shape}"
     assert clips.dtype == mx.float32, f"Expected float32, got {clips.dtype}"
 
 
 def test_masks_are_mx_int(dataset_and_collator):
     """masks_enc and masks_pred are lists of mx.array with integer dtype."""
     import mlx.core as mx
+
     from vjepa2_core_mlx.training.data.loader import make_dataloader
 
     ds, collator = dataset_and_collator
@@ -183,7 +184,6 @@ def test_masks_are_mx_int(dataset_and_collator):
 
 def test_mask_indices_in_range(dataset_and_collator):
     """All mask index values are in [0, num_patches) where num_patches=16."""
-    import mlx.core as mx
     from vjepa2_core_mlx.training.data.loader import make_dataloader
 
     num_patches = 16  # (8//2) * (32//16) * (32//16)
@@ -195,23 +195,20 @@ def test_mask_indices_in_range(dataset_and_collator):
     for m in masks_enc:
         arr = np.array(m)
         assert (arr >= 0).all(), f"Negative index in masks_enc: {arr}"
-        assert (arr < num_patches).all(), (
-            f"Index out of range in masks_enc: max={arr.max()} >= {num_patches}"
-        )
+        assert (arr < num_patches).all(), f"Index out of range in masks_enc: max={arr.max()} >= {num_patches}"
 
     for m in masks_pred:
         arr = np.array(m)
         assert (arr >= 0).all(), f"Negative index in masks_pred: {arr}"
-        assert (arr < num_patches).all(), (
-            f"Index out of range in masks_pred: max={arr.max()} >= {num_patches}"
-        )
+        assert (arr < num_patches).all(), f"Index out of range in masks_pred: max={arr.max()} >= {num_patches}"
 
 
 def test_apply_masks(dataset_and_collator):
     """masks_enc and masks_pred can be consumed by apply_masks on a dummy feature tensor."""
     import mlx.core as mx
-    from vjepa2_core_mlx.training.data.loader import make_dataloader
+
     from vjepa2_core_mlx.masks.utils import apply_masks
+    from vjepa2_core_mlx.training.data.loader import make_dataloader
 
     num_patches = 16
     D = 64
@@ -231,12 +228,8 @@ def test_apply_masks(dataset_and_collator):
 
     # Output shape: (B * len(masks), K, D)
     assert out_enc.ndim == 3, f"apply_masks output should be 3-D, got ndim={out_enc.ndim}"
-    assert out_enc.shape[0] == B * len(masks_enc), (
-        f"Expected leading dim {B * len(masks_enc)}, got {out_enc.shape[0]}"
-    )
-    assert out_enc.shape[-1] == D, (
-        f"Expected last dim {D}, got {out_enc.shape[-1]}"
-    )
+    assert out_enc.shape[0] == B * len(masks_enc), f"Expected leading dim {B * len(masks_enc)}, got {out_enc.shape[0]}"
+    assert out_enc.shape[-1] == D, f"Expected last dim {D}, got {out_enc.shape[-1]}"
     assert out_pred.ndim == 3
     assert out_pred.shape[0] == B * len(masks_pred)
     assert out_pred.shape[-1] == D
@@ -245,9 +238,10 @@ def test_apply_masks(dataset_and_collator):
 def test_no_collator(video_dir):
     """Loader without collator yields (clips_mx, labels) with correct clip shape."""
     import mlx.core as mx
-    from vjepa2_core_mlx.training.data.video_dataset import VideoDataset
-    from vjepa2_core_mlx.training.data.transforms import make_train_transforms
+
     from vjepa2_core_mlx.training.data.loader import make_dataloader
+    from vjepa2_core_mlx.training.data.transforms import make_train_transforms
+    from vjepa2_core_mlx.training.data.video_dataset import VideoDataset
 
     np.random.seed(1)
     transform = make_train_transforms(crop_size=32)
@@ -264,9 +258,7 @@ def test_no_collator(video_dir):
     clips, labels = batch
 
     assert isinstance(clips, mx.array), f"clips should be mx.array, got {type(clips)}"
-    assert clips.shape == (2, 3, 8, 32, 32), (
-        f"Expected shape (2, 3, 8, 32, 32), got {clips.shape}"
-    )
+    assert clips.shape == (2, 3, 8, 32, 32), f"Expected shape (2, 3, 8, 32, 32), got {clips.shape}"
     assert isinstance(labels, list), f"labels should be a list, got {type(labels)}"
     assert len(labels) == 2, f"Expected 2 labels, got {len(labels)}"
 
@@ -274,8 +266,9 @@ def test_no_collator(video_dir):
 def test_init_data(video_dir):
     """init_data builds a working loader end-to-end."""
     import mlx.core as mx
-    from vjepa2_core_mlx.training.data.transforms import make_train_transforms
+
     from vjepa2_core_mlx.training.data.loader import init_data
+    from vjepa2_core_mlx.training.data.transforms import make_train_transforms
 
     np.random.seed(2)
     transform = make_train_transforms(crop_size=32)
@@ -311,8 +304,6 @@ def test_init_data(video_dir):
     clips, masks_enc, masks_pred = batch
 
     assert isinstance(clips, mx.array)
-    assert clips.shape == (2, 3, 8, 32, 32), (
-        f"Expected (2, 3, 8, 32, 32), got {clips.shape}"
-    )
+    assert clips.shape == (2, 3, 8, 32, 32), f"Expected (2, 3, 8, 32, 32), got {clips.shape}"
     assert len(masks_enc) == 1, f"Expected 1 enc mask block, got {len(masks_enc)}"
     assert len(masks_pred) == 1, f"Expected 1 pred mask block, got {len(masks_pred)}"

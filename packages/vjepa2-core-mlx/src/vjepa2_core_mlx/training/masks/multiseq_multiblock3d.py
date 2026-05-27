@@ -13,8 +13,7 @@ _GLOBAL_SEED = 0
 logger = getLogger()
 
 
-class MaskCollator(object):
-
+class MaskCollator:
     def __init__(
         self,
         cfgs_mask,
@@ -23,7 +22,7 @@ class MaskCollator(object):
         patch_size=(16, 16),
         tubelet_size=2,
     ):
-        super(MaskCollator, self).__init__()
+        super().__init__()
 
         self.mask_generators = dict()
         for fpc in dataset_fpcs:
@@ -78,19 +77,16 @@ class MaskCollator(object):
             if batch_size == 0:
                 continue
             collated_masks_pred, collated_masks_enc = [], []
-            for i, mask_generator in enumerate(self.mask_generators[fpc]):
+            for _i, mask_generator in enumerate(self.mask_generators[fpc]):
                 masks_enc, masks_pred = mask_generator(batch_size)
                 collated_masks_enc.append(masks_enc)
                 collated_masks_pred.append(masks_pred)
-            fpc_collations += [
-                (fpc_batch, collated_masks_enc, collated_masks_pred)
-            ]
+            fpc_collations += [(fpc_batch, collated_masks_enc, collated_masks_pred)]
 
         return fpc_collations
 
 
-class _MaskGenerator(object):
-
+class _MaskGenerator:
     def __init__(
         self,
         crop_size=(224, 224),
@@ -107,15 +103,13 @@ class _MaskGenerator(object):
         full_complement=False,
         pred_full_complement=False,
     ):
-        super(_MaskGenerator, self).__init__()
+        super().__init__()
         if not isinstance(crop_size, tuple):
             crop_size = (crop_size,) * 2
         if not isinstance(spatial_patch_size, tuple):
             spatial_patch_size = (spatial_patch_size,) * 2
         self.crop_size = crop_size
-        self.height, self.width = [
-            crop_size[i] // spatial_patch_size[i] for i in (0, 1)
-        ]
+        self.height, self.width = [crop_size[i] // spatial_patch_size[i] for i in (0, 1)]
         self.duration = num_frames // temporal_patch_size
         self.full_complement = full_complement
         self.pred_full_complement = pred_full_complement
@@ -141,9 +135,7 @@ class _MaskGenerator(object):
             v = i.value
         return v
 
-    def _sample_block_size(
-        self, rng, temporal_scale, spatial_scale, aspect_ratio_scale
-    ):
+    def _sample_block_size(self, rng, temporal_scale, spatial_scale, aspect_ratio_scale):
         # -- Sample temporal block mask scale
         _rand = rng.random()
         min_t, max_t = temporal_scale
@@ -205,13 +197,9 @@ class _MaskGenerator(object):
         collated_masks_pred, collated_masks_enc = [], []
         min_keep_enc = min_keep_pred = self.duration * self.height * self.width
         for _ in range(batch_size):
-
             empty_context = True
             while empty_context:
-
-                mask_e = np.ones(
-                    (self.duration, self.height, self.width), dtype=np.int32
-                )
+                mask_e = np.ones((self.duration, self.height, self.width), dtype=np.int32)
                 for _ in range(self.npred):
                     mask_e *= self._sample_block_mask(p_size)
                 mask_e = mask_e.flatten()
@@ -234,12 +222,7 @@ class _MaskGenerator(object):
         if self.full_complement:  # predictor mask is just complement of encoder mask
             collated_masks_pred = [
                 np.array(
-                    sorted(
-                        list(
-                            set(range(int(self.duration * self.height * self.width)))
-                            - set(cm.tolist())
-                        )
-                    ),
+                    sorted(list(set(range(int(self.duration * self.height * self.width))) - set(cm.tolist()))),
                     dtype=cm.dtype,
                 )
                 for cm in collated_masks_enc
@@ -247,12 +230,7 @@ class _MaskGenerator(object):
         elif self.pred_full_complement:
             collated_masks_enc = [
                 np.array(
-                    sorted(
-                        list(
-                            set(range(int(self.duration * self.height * self.width)))
-                            - set(cm.tolist())
-                        )
-                    ),
+                    sorted(list(set(range(int(self.duration * self.height * self.width))) - set(cm.tolist()))),
                     dtype=cm.dtype,
                 )
                 for cm in collated_masks_pred

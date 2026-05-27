@@ -15,23 +15,19 @@ No real multi-process coordination is needed:
 
 from __future__ import annotations
 
-import numpy as np
-import pytest
-
 import mlx.core as mx
-import mlx.nn as nn
+import numpy as np
 
 from vjepa2_core_mlx.training.distributed import (
     DistributedSampler,
     all_reduce_grads,
-    broadcast_params,
     init_distributed,
 )
-
 
 # ---------------------------------------------------------------------------
 # init_distributed
 # ---------------------------------------------------------------------------
+
 
 class TestInitDistributed:
     def test_returns_triple(self):
@@ -53,6 +49,7 @@ class TestInitDistributed:
 # ---------------------------------------------------------------------------
 # all_reduce_grads
 # ---------------------------------------------------------------------------
+
 
 class TestAllReduceGrads:
     def _make_grads(self):
@@ -89,6 +86,7 @@ class TestAllReduceGrads:
 # DistributedSampler — world_size == 1
 # ---------------------------------------------------------------------------
 
+
 class TestDistributedSamplerSingleProc:
     def test_yields_all_indices_no_shuffle(self):
         sampler = DistributedSampler(num_items=10, world_size=1, shuffle=False)
@@ -123,6 +121,7 @@ class TestDistributedSamplerSingleProc:
 # DistributedSampler — sharding logic (world_size == 2, pure logic, no IPC)
 # ---------------------------------------------------------------------------
 
+
 class TestDistributedSamplerSharding:
     """Validate the rank-sharding semantics by constructing two samplers with
     explicit rank/world_size arguments.  No multi-processing is needed."""
@@ -131,12 +130,8 @@ class TestDistributedSamplerSharding:
     WORLD_SIZE = 2
 
     def _get_shards(self, shuffle: bool, seed: int = 0, epoch: int = 0):
-        s0 = DistributedSampler(
-            self.NUM_ITEMS, rank=0, world_size=self.WORLD_SIZE, shuffle=shuffle, seed=seed
-        )
-        s1 = DistributedSampler(
-            self.NUM_ITEMS, rank=1, world_size=self.WORLD_SIZE, shuffle=shuffle, seed=seed
-        )
+        s0 = DistributedSampler(self.NUM_ITEMS, rank=0, world_size=self.WORLD_SIZE, shuffle=shuffle, seed=seed)
+        s1 = DistributedSampler(self.NUM_ITEMS, rank=1, world_size=self.WORLD_SIZE, shuffle=shuffle, seed=seed)
         return s0(epoch), s1(epoch)
 
     def test_equal_shard_sizes(self):

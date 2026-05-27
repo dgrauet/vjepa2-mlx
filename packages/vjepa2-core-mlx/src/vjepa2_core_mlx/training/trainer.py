@@ -49,13 +49,12 @@ optimizer with ``bias_correction=True``::
 
 from __future__ import annotations
 
-from typing import Callable
+from collections.abc import Callable
 
 import mlx.core as mx
 import mlx.nn as nn
 import mlx.optimizers as optim
 from mlx.utils import tree_flatten, tree_unflatten
-
 
 # ---------------------------------------------------------------------------
 # EMA update
@@ -148,8 +147,8 @@ def make_train_step(
         ``aux_dict`` currently contains ``{"loss": float}``; extend as needed.
     """
     from vjepa2_core_mlx.masks.utils import apply_masks
-    from vjepa2_core_mlx.training.loss import jepa_loss
     from vjepa2_core_mlx.training.distributed import all_reduce_grads
+    from vjepa2_core_mlx.training.loss import jepa_loss
 
     container = _EncoderPredictorContainer(encoder, predictor)
 
@@ -235,9 +234,7 @@ def make_train_step(
 
         # Step 1b. forward_context + loss with grad
         params = container.parameters()
-        loss_val, grads = _value_and_grad(
-            params, clips, masks_enc, masks_pred, h_list
-        )
+        loss_val, grads = _value_and_grad(params, clips, masks_enc, masks_pred, h_list)
 
         # Step 1c. Distributed gradient sync: average grads across ranks.
         # When group is None or world_size == 1 this is a strict no-op

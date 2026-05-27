@@ -25,9 +25,7 @@ import mlx.nn as nn
 
 def rotate_queries_or_keys(x, pos, n_registers, has_cls_first):
     B, num_heads, N, D = x.shape
-    assert (
-        D % 2 == 0
-    ), "Embedding dimension must be a multiple of 2 for block matrix rotation"
+    assert D % 2 == 0, "Embedding dimension must be a multiple of 2 for block matrix rotation"
 
     n_cls = 1 if has_cls_first else 0
     start_ctx = n_cls
@@ -82,7 +80,7 @@ class DropPath(nn.Module):
         return x
 
     def extra_repr(self):
-        return "p={}".format(self.drop_prob)
+        return f"p={self.drop_prob}"
 
 
 class MLP(nn.Module):
@@ -127,9 +125,7 @@ class SwiGLUFFN(nn.Module):
         if wide_silu:
             swiglu_hidden_features = int(2 * hidden_features / 3)
             align_as = 8
-            swiglu_hidden_features = (
-                (swiglu_hidden_features + align_as - 1) // align_as * align_as
-            )
+            swiglu_hidden_features = (swiglu_hidden_features + align_as - 1) // align_as * align_as
         self.fc1 = nn.Linear(in_features, swiglu_hidden_features)
         self.fc2 = nn.Linear(in_features, swiglu_hidden_features)
         self.act = act_layer()
@@ -301,9 +297,7 @@ class RoPEAttention(nn.Module):
             k = mx.concatenate([kd, kh, kw], axis=-1)
 
         if self.use_sdpa:
-            x = mx.fast.scaled_dot_product_attention(
-                q, k, v, scale=self.scale
-            )
+            x = mx.fast.scaled_dot_product_attention(q, k, v, scale=self.scale)
             attn = None
         else:
             attn = (q @ mx.swapaxes(k, -2, -1)) * self.scale
@@ -445,13 +439,14 @@ class Block(nn.Module):
         mode="video",
     ):
         if self.use_rope:
+            # self.attn is RoPEAttention under use_rope; ty unions to base Attention
             y, attn = self.attn(
                 self.norm1(x),
-                mask=mask,
-                T=T,
-                H_patches=H_patches,
-                W_patches=W_patches,
-                return_attn=return_attn,
+                mask=mask,  # ty: ignore[unknown-argument]
+                T=T,  # ty: ignore[unknown-argument]
+                H_patches=H_patches,  # ty: ignore[unknown-argument]
+                W_patches=W_patches,  # ty: ignore[unknown-argument]
+                return_attn=return_attn,  # ty: ignore[unknown-argument]
             )
         else:
             y = self.attn(self.norm1(x))
@@ -510,9 +505,7 @@ class CrossAttentionBlock(nn.Module):
         self.xattn = CrossAttention(dim, num_heads=num_heads, qkv_bias=qkv_bias)
         self.norm2 = norm_layer(dim)
         mlp_hidden_dim = int(dim * mlp_ratio)
-        self.mlp = MLP(
-            in_features=dim, hidden_features=mlp_hidden_dim, act_layer=act_layer
-        )
+        self.mlp = MLP(in_features=dim, hidden_features=mlp_hidden_dim, act_layer=act_layer)
 
     def __call__(self, q, x):
         y = self.xattn(q, self.norm1(x))
@@ -527,9 +520,7 @@ class Lambda_LinearWarmupHold:
     0 before start_iter and constant (=lambda_value) from end_iter onwards.
     """
 
-    def __init__(
-        self, lambda_value: float, start_iter: int = 15_000, end_iter: int = 30_000
-    ):
+    def __init__(self, lambda_value: float, start_iter: int = 15_000, end_iter: int = 30_000):
         assert end_iter > start_iter, "end_iter must be > start_iter"
         self.lambda_value = float(lambda_value)
         self.start = int(start_iter)

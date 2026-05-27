@@ -21,7 +21,6 @@ import cv2
 import mlx.core as mx
 import numpy as np
 
-
 # ---------------------------------------------------------------------------
 # Low-level helpers that replicate upstream functional.py exactly
 # ---------------------------------------------------------------------------

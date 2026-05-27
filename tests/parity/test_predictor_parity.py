@@ -46,7 +46,7 @@ CFG = dict(
 # Grid: 2 temporal x 2x2 spatial = 8 total patches.
 # masks_x and masks_y are disjoint and together cover all 8 positions.
 _MASKS_X = np.array([[0, 2, 4, 6, 7]], dtype="int32")  # 5 context tokens
-_MASKS_Y = np.array([[1, 3, 5]], dtype="int32")          # 3 target tokens
+_MASKS_Y = np.array([[1, 3, 5]], dtype="int32")  # 3 target tokens
 
 
 def _copy_pt_to_mlx(pt_model, mx_model) -> None:
@@ -80,7 +80,7 @@ def _copy_pt_to_mlx(pt_model, mx_model) -> None:
 
 @pytest.mark.parity
 def test_predictor_forward_parity() -> None:
-    from app.vjepa_2_1.models import predictor as ptp  # via .reference
+    from app.vjepa_2_1.models import predictor as ptp  # ty: ignore[unresolved-import]  # via .reference
 
     from vjepa2_core_mlx.models.predictor import vit_predictor
 
@@ -130,12 +130,8 @@ def test_predictor_forward_parity() -> None:
     max_abs_pred = float(np.max(np.abs(pt_pred_np - mx_pred_np)))
     max_abs_ctx = float(np.max(np.abs(pt_ctx_np - mx_ctx_np)))
 
-    assert max_abs_pred < 1e-4, (
-        f"x_pred diverges: max_abs={max_abs_pred:.3e} (threshold=1e-4)"
-    )
-    assert max_abs_ctx < 1e-4, (
-        f"x_context diverges: max_abs={max_abs_ctx:.3e} (threshold=1e-4)"
-    )
+    assert max_abs_pred < 1e-4, f"x_pred diverges: max_abs={max_abs_pred:.3e} (threshold=1e-4)"
+    assert max_abs_ctx < 1e-4, f"x_context diverges: max_abs={max_abs_ctx:.3e} (threshold=1e-4)"
 
     print(f"  B=1 parity: x_pred max_abs={max_abs_pred:.3e}, x_context max_abs={max_abs_ctx:.3e}")
 
@@ -143,13 +139,13 @@ def test_predictor_forward_parity() -> None:
 # B=2: per-row-distinct non-contiguous masks that exercise batch-tiling / per-row argsort.
 # masks_x rows differ between the two batch items so the argsort path is non-trivial.
 _MASKS_X_B2 = np.array([[0, 2, 4, 6, 7], [1, 2, 3, 5, 7]], dtype="int64")  # 5 context tokens per row
-_MASKS_Y_B2 = np.array([[1, 3, 5], [0, 4, 6]], dtype="int64")               # 3 target tokens per row
+_MASKS_Y_B2 = np.array([[1, 3, 5], [0, 4, 6]], dtype="int64")  # 3 target tokens per row
 
 
 @pytest.mark.parity
 def test_predictor_forward_parity_b2() -> None:
     """B=2 batch: per-row-distinct masks exercise batch-tiling and per-row argsort."""
-    from app.vjepa_2_1.models import predictor as ptp  # via .reference
+    from app.vjepa_2_1.models import predictor as ptp  # ty: ignore[unresolved-import]  # via .reference
 
     from vjepa2_core_mlx.models.predictor import vit_predictor
 
@@ -201,9 +197,5 @@ def test_predictor_forward_parity_b2() -> None:
 
     print(f"  B=2 parity: x_pred max_abs={max_abs_pred:.3e}, x_context max_abs={max_abs_ctx:.3e}")
 
-    assert max_abs_pred < 1e-4, (
-        f"x_pred diverges (B=2): max_abs={max_abs_pred:.3e} (threshold=1e-4)"
-    )
-    assert max_abs_ctx < 1e-4, (
-        f"x_context diverges (B=2): max_abs={max_abs_ctx:.3e} (threshold=1e-4)"
-    )
+    assert max_abs_pred < 1e-4, f"x_pred diverges (B=2): max_abs={max_abs_pred:.3e} (threshold=1e-4)"
+    assert max_abs_ctx < 1e-4, f"x_context diverges (B=2): max_abs={max_abs_ctx:.3e} (threshold=1e-4)"

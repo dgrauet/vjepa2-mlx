@@ -105,14 +105,14 @@ def _strip_pt_predictor_sd(raw_ckpt: dict) -> dict:
         keys = list(pred_sd.keys())
         for pfx in _PREFIXES:
             if keys and all(k.startswith(pfx) for k in keys):
-                pred_sd = {k[len(pfx):]: v for k, v in pred_sd.items()}
+                pred_sd = {k[len(pfx) :]: v for k, v in pred_sd.items()}
                 keys = list(pred_sd.keys())
     return pred_sd
 
 
 @pytest.fixture(scope="module")
 def pt_predictor(raw_ckpt):
-    from app.vjepa_2_1.models import predictor as ptp
+    from app.vjepa_2_1.models import predictor as ptp  # ty: ignore[unresolved-import]
 
     pt = ptp.vit_predictor(**_PRED_CFG)
 
@@ -159,12 +159,8 @@ def test_real_weight_predictor_parity(mlx_predictor, pt_predictor):
     mx_ctx_np = np.array(mx_ctx)
 
     # Shape checks
-    assert pt_pred_np.shape == mx_pred_np.shape, (
-        f"x_pred shape mismatch: pt={pt_pred_np.shape} mlx={mx_pred_np.shape}"
-    )
-    assert pt_ctx_np.shape == mx_ctx_np.shape, (
-        f"x_context shape mismatch: pt={pt_ctx_np.shape} mlx={mx_ctx_np.shape}"
-    )
+    assert pt_pred_np.shape == mx_pred_np.shape, f"x_pred shape mismatch: pt={pt_pred_np.shape} mlx={mx_pred_np.shape}"
+    assert pt_ctx_np.shape == mx_ctx_np.shape, f"x_context shape mismatch: pt={pt_ctx_np.shape} mlx={mx_ctx_np.shape}"
 
     max_abs_pred = float(np.max(np.abs(pt_pred_np - mx_pred_np)))
     max_abs_ctx = float(np.max(np.abs(pt_ctx_np - mx_ctx_np)))
@@ -176,9 +172,5 @@ def test_real_weight_predictor_parity(mlx_predictor, pt_predictor):
         f" (threshold={_THRESH:.0e})"
     )
 
-    assert max_abs_pred < _THRESH, (
-        f"x_pred diverges: max_abs={max_abs_pred:.3e} >= {_THRESH:.0e}"
-    )
-    assert max_abs_ctx < _THRESH, (
-        f"x_context diverges: max_abs={max_abs_ctx:.3e} >= {_THRESH:.0e}"
-    )
+    assert max_abs_pred < _THRESH, f"x_pred diverges: max_abs={max_abs_pred:.3e} >= {_THRESH:.0e}"
+    assert max_abs_ctx < _THRESH, f"x_context diverges: max_abs={max_abs_ctx:.3e} >= {_THRESH:.0e}"

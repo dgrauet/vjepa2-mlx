@@ -29,8 +29,8 @@ import csv
 import math
 import os
 import warnings
+from collections.abc import Callable
 from logging import getLogger
-from typing import Callable, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
@@ -96,26 +96,24 @@ class VideoDataset:
 
     def __init__(
         self,
-        data_paths: Union[str, List[str], List[Tuple]],
-        datasets_weights: Optional[List[float]] = None,
+        data_paths: str | list[str] | list[tuple],
+        datasets_weights: list[float] | None = None,
         frames_per_clip: int = 16,
-        fps: Optional[float] = None,
-        dataset_fpcs: Optional[List[int]] = None,
-        frame_step: Optional[int] = 4,
+        fps: float | None = None,
+        dataset_fpcs: list[int] | None = None,
+        frame_step: int | None = 4,
         num_clips: int = 1,
-        transform: Optional[Callable] = None,
-        shared_transform: Optional[Callable] = None,
+        transform: Callable | None = None,
+        shared_transform: Callable | None = None,
         random_clip_sampling: bool = True,
         allow_clip_overlap: bool = False,
         filter_short_videos: bool = False,
-        filter_long_videos: int = int(10**9),
-        duration: Optional[float] = None,
+        filter_long_videos: int = 10**9,
+        duration: float | None = None,
     ) -> None:
         # Upstream validates that exactly one of (fps, duration, frame_step) is set.
         if sum([v is not None for v in (fps, duration, frame_step)]) != 1:
-            raise ValueError(
-                f"Must specify exactly one of either {fps=}, {duration=}, or {frame_step=}."
-            )
+            raise ValueError(f"Must specify exactly one of either {fps=}, {duration=}, or {frame_step=}.")
 
         self.datasets_weights = datasets_weights
         self.frame_step = frame_step
@@ -139,10 +137,7 @@ class VideoDataset:
         # directly (e.g. [(vid1.mp4, 0), (vid2.mp4, 1)]) rather than a list
         # of CSV/npy path strings.  We identify this case when the first
         # element is itself a tuple/list (and therefore not a plain CSV path).
-        _is_flat_pairs = (
-            len(data_paths) > 0
-            and isinstance(data_paths[0], (list, tuple))
-        )
+        _is_flat_pairs = len(data_paths) > 0 and isinstance(data_paths[0], (list, tuple))
         if _is_flat_pairs:
             # Treat the whole list as a single dataset of (path, label) pairs.
             data_paths = [data_paths]
@@ -152,17 +147,15 @@ class VideoDataset:
             self.dataset_fpcs = [frames_per_clip for _ in data_paths]
         else:
             if len(dataset_fpcs) != len(data_paths):
-                raise ValueError(
-                    "Frames per clip not properly specified for data paths"
-                )
+                raise ValueError("Frames per clip not properly specified for data paths")
             self.dataset_fpcs = dataset_fpcs
 
         # ------------------------------------------------------------------
         # Load video paths and labels
         # ------------------------------------------------------------------
-        samples: List = []
-        labels: List = []
-        self.num_samples_per_dataset: List[int] = []
+        samples: list = []
+        labels: list = []
+        self.num_samples_per_dataset: list[int] = []
 
         for data_path in data_paths:
             if isinstance(data_path, (list, tuple)):
@@ -180,22 +173,21 @@ class VideoDataset:
 
             else:
                 raise ValueError(
-                    f"Unsupported data_path format: {data_path!r}. "
-                    "Expected a .csv path or list of (path, label) pairs."
+                    f"Unsupported data_path format: {data_path!r}. Expected a .csv path or list of (path, label) pairs."
                 )
 
         # Cumulative start indices per dataset — mirrors upstream ConcatIndices
-        self._dataset_starts: List[int] = []
+        self._dataset_starts: list[int] = []
         cumsum = 0
         for n in self.num_samples_per_dataset:
             self._dataset_starts.append(cumsum)
             cumsum += n
 
         # Optional per-sample weights for downstream weighted sampler
-        self.sample_weights: Optional[List[float]] = None
+        self.sample_weights: list[float] | None = None
         if self.datasets_weights is not None:
             self.sample_weights = []
-            for dw, ns in zip(self.datasets_weights, self.num_samples_per_dataset):
+            for dw, ns in zip(self.datasets_weights, self.num_samples_per_dataset, strict=False):
                 self.sample_weights += [dw / ns] * ns
 
         self.samples = samples
@@ -241,16 +233,10 @@ class VideoDataset:
     def _dataset_idx_for(self, index: int) -> int:
         """Return the dataset index that contains global sample *index*."""
         for ds_idx, start in enumerate(self._dataset_starts):
-            end = (
-                self._dataset_starts[ds_idx + 1]
-                if ds_idx + 1 < len(self._dataset_starts)
-                else len(self.samples)
-            )
+            end = self._dataset_starts[ds_idx + 1] if ds_idx + 1 < len(self._dataset_starts) else len(self.samples)
             if start <= index < end:
                 return ds_idx
-        raise IndexError(
-            f"Index {index} out of range for dataset of size {len(self.samples)}"
-        )
+        raise IndexError(f"Index {index} out of range for dataset of size {len(self.samples)}")
 
     def _get_item_video(self, index: int):
         sample = self.samples[index]
@@ -305,9 +291,7 @@ class VideoDataset:
 
         return buffer, label, clip_indices
 
-    def _loadvideo(
-        self, sample: str, fpc: int
-    ) -> Tuple[Optional[np.ndarray], Optional[List[np.ndarray]]]:
+    def _loadvideo(self, sample: str, fpc: int) -> tuple[np.ndarray | None, list[np.ndarray] | None]:
         """Load video frames and compute frame indices.
 
         Replicates ``loadvideo_decord`` from the upstream reference exactly:
@@ -329,12 +313,12 @@ class VideoDataset:
         """
         fname = sample
         if not os.path.exists(fname):
-            warnings.warn(f"video path not found {fname=}")
+            warnings.warn(f"video path not found {fname=}", stacklevel=2)
             return [], None
 
         _fsize = os.path.getsize(fname)
         if _fsize > self.filter_long_videos:
-            warnings.warn(f"skipping long video of size {_fsize=} (bytes)")
+            warnings.warn(f"skipping long video of size {_fsize=} (bytes)", stacklevel=2)
             return [], None
 
         # ------------------------------------------------------------------
@@ -368,7 +352,7 @@ class VideoDataset:
         clip_len = int(fpc * fstp)
 
         if self.filter_short_videos and num_frames < clip_len:
-            warnings.warn(f"skipping video of length {num_frames}")
+            warnings.warn(f"skipping video of length {num_frames}", stacklevel=2)
             return [], None
 
         # ------------------------------------------------------------------
@@ -377,8 +361,8 @@ class VideoDataset:
         # ------------------------------------------------------------------
         partition_len = num_frames // self.num_clips
 
-        all_indices: List[int] = []
-        clip_indices: List[np.ndarray] = []
+        all_indices: list[int] = []
+        clip_indices: list[np.ndarray] = []
 
         for i in range(self.num_clips):
             if partition_len > clip_len:
@@ -436,7 +420,8 @@ class VideoDataset:
 # CSV reader  (stdlib csv, no pandas)
 # ---------------------------------------------------------------------------
 
-def _read_csv(path: str) -> Tuple[List[str], List]:
+
+def _read_csv(path: str) -> tuple[list[str], list]:
     """Read a space- or comma-separated CSV with columns ``path label``.
 
     Matches the upstream pandas call::
@@ -449,13 +434,13 @@ def _read_csv(path: str) -> Tuple[List[str], List]:
     -------
     (samples, labels): two parallel lists.
     """
-    samples: List[str] = []
-    labels: List = []
+    samples: list[str] = []
+    labels: list = []
 
     # Try space delimiter first (upstream default), then '::' fallback.
     for delimiter in (" ", "::"):
-        _samples: List[str] = []
-        _labels: List = []
+        _samples: list[str] = []
+        _labels: list = []
         try:
             with open(path, newline="", encoding="utf-8") as f:
                 reader = csv.reader(f, delimiter=delimiter)
@@ -479,7 +464,8 @@ def _read_csv(path: str) -> Tuple[List[str], List]:
 # Video probe  (frame count + fps without decoding all frames)
 # ---------------------------------------------------------------------------
 
-def _probe_video(path: str) -> Tuple[int, float]:
+
+def _probe_video(path: str) -> tuple[int, float]:
     """Return ``(num_frames, fps)`` for a video file without full decode.
 
     Tries decord first (exact), then imageio container metadata, then a
@@ -487,7 +473,8 @@ def _probe_video(path: str) -> Tuple[int, float]:
     """
     # --- decord ---
     try:
-        from decord import VideoReader, cpu  # type: ignore[import]
+        from decord import VideoReader, cpu  # ty: ignore[unresolved-import]  # type: ignore[import]
+
         vr = VideoReader(str(path), num_threads=-1, ctx=cpu(0))
         fps = float(vr.get_avg_fps())
         return len(vr), fps
@@ -498,5 +485,6 @@ def _probe_video(path: str) -> Tuple[int, float]:
 
     # --- imageio full-decode fallback ---
     import imageio.v3 as iio  # type: ignore[import]
+
     frames = list(iio.imiter(str(path)))
     return len(frames), 30.0

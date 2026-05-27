@@ -51,18 +51,16 @@ pytestmark = pytest.mark.parity
 
 pytest.importorskip("torch")
 
-import torch  # noqa: E402
-import torch.nn as torch_nn  # noqa: E402
-
-import mlx.core as mx  # noqa: E402
-import mlx.nn as mlx_nn  # noqa: E402
-from mlx.utils import tree_flatten as mx_tree_flatten  # noqa: E402
-
-from _helpers import (  # noqa: E402
+import mlx.core as mx
+import mlx.nn as mlx_nn
+import torch
+import torch.nn as torch_nn
+from _helpers import (  # ty: ignore[unresolved-import]
     assert_parity,
     make_seeded_input,
     mx_to_np,
 )
+from mlx.utils import tree_flatten as mx_tree_flatten
 
 # --------------------------------------------------------------------------- #
 # Import oracles.
@@ -88,7 +86,7 @@ _materialize = mx.eval  # MLX lazy-graph materialisation
 
 _EMBED_DIM = 128
 _DEPTH = 4
-_NUM_HEADS = 2        # head_dim = 64 (same as ViT-L: 1024 / 16)
+_NUM_HEADS = 2  # head_dim = 64 (same as ViT-L: 1024 / 16)
 _PATCH = 16
 _NUM_FRAMES = 4
 _TUBELET = 2
@@ -101,7 +99,7 @@ _W_PATCHES = _IMG[1] // _PATCH
 _N = _T_PRIME * _H_PATCHES * _W_PATCHES  # 32
 
 _INPUT_SHAPE = (1, 3, _NUM_FRAMES, _IMG[0], _IMG[1])  # channels-first video
-_IMG_INPUT_SHAPE = (1, 3, _IMG[0], _IMG[1])            # channels-first image
+_IMG_INPUT_SHAPE = (1, 3, _IMG[0], _IMG[1])  # channels-first image
 
 _THRESHOLD = 1e-3
 
@@ -131,14 +129,10 @@ def _build_pair(copy_pt_into_mx, num_frames=_NUM_FRAMES, **extra):
       - image (Conv2d, num_frames == 1): ndim=2  (O,I,H,W) -> (O,H,W,I)
     All other parameters (Linear, LayerNorm) are byte-identical.
     """
-    pt = PTVisionTransformer(
-        **_common_kwargs(partial(torch_nn.LayerNorm, eps=1e-6), num_frames=num_frames, **extra)
-    )
+    pt = PTVisionTransformer(**_common_kwargs(partial(torch_nn.LayerNorm, eps=1e-6), num_frames=num_frames, **extra))
     pt.train(False)
 
-    mxm = MXVisionTransformer(
-        **_common_kwargs(partial(mlx_nn.LayerNorm, eps=1e-6), num_frames=num_frames, **extra)
-    )
+    mxm = MXVisionTransformer(**_common_kwargs(partial(mlx_nn.LayerNorm, eps=1e-6), num_frames=num_frames, **extra))
 
     # Assert key-set equality before copying.
     pt_keys = set(pt.state_dict().keys())
@@ -212,16 +206,14 @@ def test_v2_encoder_out_layers_parity(copy_pt_into_mx):
         _materialize(o)
 
     assert isinstance(pt_outs, list), f"expected list, got {type(pt_outs)}"
-    assert len(pt_outs) == len(out_layers), (
-        f"expected {len(out_layers)} outputs, got {len(pt_outs)}"
-    )
-    assert len(mx_outs) == len(out_layers), (
-        f"expected {len(out_layers)} MLX outputs, got {len(mx_outs)}"
-    )
+    assert len(pt_outs) == len(out_layers), f"expected {len(out_layers)} outputs, got {len(pt_outs)}"
+    assert len(mx_outs) == len(out_layers), f"expected {len(out_layers)} MLX outputs, got {len(mx_outs)}"
 
-    for idx, (pt_o, mx_o) in enumerate(zip(pt_outs, mx_outs)):
+    for idx, (pt_o, mx_o) in enumerate(zip(pt_outs, mx_outs, strict=False)):
         assert_parity(
-            pt_o, mx_o, threshold=_THRESHOLD,
+            pt_o,
+            mx_o,
+            threshold=_THRESHOLD,
             name=f"v2_encoder.out_layers[{out_layers[idx]}]",
         )
 
@@ -290,12 +282,20 @@ def _isolate_and_report(copy_pt_into_mx, x_np):
         # per-block
         for i in range(_DEPTH):
             x_pt = pt.blocks[i](
-                x_pt, mask=None, attn_mask=None,
-                T=_T_PRIME, H_patches=_H_PATCHES, W_patches=_W_PATCHES,
+                x_pt,
+                mask=None,
+                attn_mask=None,
+                T=_T_PRIME,
+                H_patches=_H_PATCHES,
+                W_patches=_W_PATCHES,
             )
             x_mx = mxm.blocks[i](
-                x_mx, mask=None, attn_mask=None,
-                T=_T_PRIME, H_patches=_H_PATCHES, W_patches=_W_PATCHES,
+                x_mx,
+                mask=None,
+                attn_mask=None,
+                T=_T_PRIME,
+                H_patches=_H_PATCHES,
+                W_patches=_W_PATCHES,
             )
             _materialize(x_mx)
             cmp(f"after block {i}", x_pt, x_mx)
@@ -336,12 +336,20 @@ def _isolate_image_and_report(copy_pt_into_mx, x_np):
         T_img = 1
         for i in range(_DEPTH):
             x_pt = pt.blocks[i](
-                x_pt, mask=None, attn_mask=None,
-                T=T_img, H_patches=_H_PATCHES, W_patches=_W_PATCHES,
+                x_pt,
+                mask=None,
+                attn_mask=None,
+                T=T_img,
+                H_patches=_H_PATCHES,
+                W_patches=_W_PATCHES,
             )
             x_mx = mxm.blocks[i](
-                x_mx, mask=None, attn_mask=None,
-                T=T_img, H_patches=_H_PATCHES, W_patches=_W_PATCHES,
+                x_mx,
+                mask=None,
+                attn_mask=None,
+                T=T_img,
+                H_patches=_H_PATCHES,
+                W_patches=_W_PATCHES,
             )
             _materialize(x_mx)
             cmp(f"after block {i}", x_pt, x_mx)

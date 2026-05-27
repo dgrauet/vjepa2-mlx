@@ -20,9 +20,6 @@ Test strategy
 
 from __future__ import annotations
 
-import os
-import tempfile
-
 import numpy as np
 import pytest
 
@@ -32,7 +29,7 @@ pytestmark = pytest.mark.smoke
 # but lets the test file import cleanly in minimal envs).
 iio = pytest.importorskip("imageio.v3", reason="imageio not installed")
 
-from vjepa2_core_mlx.training.data.decoder import (  # noqa: E402
+from vjepa2_core_mlx.training.data.decoder import (
     available_backend,
     decode_clip,
 )
@@ -69,6 +66,7 @@ def _make_gradient_frames(n: int, h: int, w: int) -> np.ndarray:
 # Fixtures
 # ---------------------------------------------------------------------------
 
+
 @pytest.fixture(scope="module")
 def tmp_mp4(tmp_path_factory):
     """Write a 16-frame gradient mp4 and return (path, source_frames)."""
@@ -83,23 +81,19 @@ def tmp_mp4(tmp_path_factory):
 # Tests
 # ---------------------------------------------------------------------------
 
+
 def test_available_backend_is_imageio():
     """In the project venv (Python 3.14, no decord wheel) imageio is active."""
-    assert available_backend() == "imageio", (
-        f"Expected 'imageio' backend, got {available_backend()!r}"
-    )
+    assert available_backend() == "imageio", f"Expected 'imageio' backend, got {available_backend()!r}"
 
 
 def test_decode_clip_shape_and_dtype(tmp_mp4):
     path, _ = tmp_mp4
     decoded = decode_clip(path, _INDICES)
     assert decoded.shape == (len(_INDICES), _HEIGHT, _WIDTH, 3), (
-        f"Shape mismatch: got {decoded.shape}, "
-        f"expected {(len(_INDICES), _HEIGHT, _WIDTH, 3)}"
+        f"Shape mismatch: got {decoded.shape}, expected {(len(_INDICES), _HEIGHT, _WIDTH, 3)}"
     )
-    assert decoded.dtype == np.uint8, (
-        f"dtype mismatch: got {decoded.dtype}, expected uint8"
-    )
+    assert decoded.dtype == np.uint8, f"dtype mismatch: got {decoded.dtype}, expected uint8"
 
 
 def test_decode_clip_lossy_fidelity(tmp_mp4):
@@ -110,8 +104,7 @@ def test_decode_clip_lossy_fidelity(tmp_mp4):
         diff = np.abs(decoded[out_i].astype(np.int32) - source[src_i].astype(np.int32))
         mean_diff = diff.mean()
         assert mean_diff < _LOSSY_TOL, (
-            f"Frame at source index {src_i}: mean abs diff {mean_diff:.2f} "
-            f"exceeds tolerance {_LOSSY_TOL}"
+            f"Frame at source index {src_i}: mean abs diff {mean_diff:.2f} exceeds tolerance {_LOSSY_TOL}"
         )
 
 
@@ -131,7 +124,7 @@ def test_decode_clip_frames_are_ordered_and_distinct(tmp_mp4):
     for i in range(len(mean_r) - 1):
         assert mean_r[i] < mean_r[i + 1], (
             f"Frame ordering violated at position {i}: "
-            f"mean_r[{i}]={mean_r[i]:.1f} >= mean_r[{i+1}]={mean_r[i+1]:.1f}"
+            f"mean_r[{i}]={mean_r[i]:.1f} >= mean_r[{i + 1}]={mean_r[i + 1]:.1f}"
         )
 
 

@@ -11,8 +11,8 @@ pytest.importorskip("torch")  # upstream Normalize uses torch
 
 
 def _upstream(clip, crop=384):
-    from src.datasets.utils.video import transforms as T
-    from src.datasets.utils.video import volume_transforms as V
+    from src.datasets.utils.video import transforms as T  # ty: ignore[unresolved-import]
+    from src.datasets.utils.video import volume_transforms as V  # ty: ignore[unresolved-import]
 
     comp = T.Compose(
         [
@@ -33,7 +33,7 @@ def test_preprocess_matches_upstream_video():
     clip = [rng.randint(0, 256, (220, 300, 3), dtype=np.uint8) for _ in range(4)]
     ref = _upstream(clip)  # (3, 4, 384, 384)
     out = np.array(make_preprocessor(crop_size=384)(clip))  # (1, 3, 4, 384, 384)
-    assert out.shape == (1,) + ref.shape, f"shape mismatch: {out.shape} vs (1,){ref.shape}"
+    assert out.shape == (1, *ref.shape), f"shape mismatch: {out.shape} vs (1,){ref.shape}"
     # fp32 round-trip through cv2; expect exact match within fp32 precision
     d = float(np.max(np.abs(out[0] - ref)))
     assert d == 0.0, f"preprocess diverges: max_abs={d:.3e}"
@@ -50,7 +50,7 @@ def test_preprocess_matches_upstream_single_image():
     # Build upstream reference from a 1-element list
     ref = _upstream([frame])  # (3, 1, 384, 384)
     out = np.array(make_preprocessor(crop_size=384)(frame))  # (1, 3, 1, 384, 384)
-    assert out.shape == (1,) + ref.shape, f"shape mismatch: {out.shape} vs (1,){ref.shape}"
+    assert out.shape == (1, *ref.shape), f"shape mismatch: {out.shape} vs (1,){ref.shape}"
     # fp32 round-trip through cv2; expect exact match within fp32 precision
     d = float(np.max(np.abs(out[0] - ref)))
     assert d == 0.0, f"single-image preprocess diverges: max_abs={d:.3e}"

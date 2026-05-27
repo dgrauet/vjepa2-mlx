@@ -18,7 +18,6 @@ and asserts:
 from __future__ import annotations
 
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -32,9 +31,10 @@ _SCRIPT = str(Path(__file__).resolve().parent / "run_2rank_train.py")
 # Skip conditions
 # ---------------------------------------------------------------------------
 
+
 def _skip_reason():
     """Return a skip reason string, or None if the test should run."""
-    import mlx.core as mx  # noqa: PLC0415
+    import mlx.core as mx
 
     if not Path(_MLX_LAUNCH).exists():
         return f"mlx.launch not found at {_MLX_LAUNCH}"
@@ -47,6 +47,7 @@ def _skip_reason():
 # Test
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.distributed
 def test_2rank_distributed_train():
     """Real 2-rank JEPA train: params stay synced, both ranks complete."""
@@ -56,9 +57,12 @@ def test_2rank_distributed_train():
 
     cmd = [
         _MLX_LAUNCH,
-        "-n", "2",
-        "--backend", "ring",
-        "--python", _VENV_PY,
+        "-n",
+        "2",
+        "--backend",
+        "ring",
+        "--python",
+        _VENV_PY,
         _SCRIPT,
     ]
 
@@ -80,9 +84,7 @@ def test_2rank_distributed_train():
 
     # Assertion 1: clean exit
     assert result.returncode == 0, (
-        f"mlx.launch exited with code {result.returncode}.\n"
-        f"stdout:\n{result.stdout}\n"
-        f"stderr:\n{result.stderr}"
+        f"mlx.launch exited with code {result.returncode}.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}"
     )
 
     # Assertion 2: both ranks printed their size=2 line

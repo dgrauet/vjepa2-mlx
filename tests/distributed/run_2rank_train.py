@@ -27,8 +27,8 @@ from pathlib import Path
 # Ensure package src is on sys.path regardless of how the script is invoked.
 # When run via mlx.launch, the cwd is not guaranteed; derive from __file__.
 # ---------------------------------------------------------------------------
-_SCRIPT_DIR = Path(__file__).resolve().parent          # tests/distributed/
-_REPO_ROOT = _SCRIPT_DIR.parent.parent                 # vjepa2-mlx/
+_SCRIPT_DIR = Path(__file__).resolve().parent  # tests/distributed/
+_REPO_ROOT = _SCRIPT_DIR.parent.parent  # vjepa2-mlx/
 _PKG_SRC = _REPO_ROOT / "packages" / "vjepa2-core-mlx" / "src"
 if str(_PKG_SRC) not in sys.path:
     sys.path.insert(0, str(_PKG_SRC))
@@ -36,16 +36,16 @@ if str(_PKG_SRC) not in sys.path:
 # ---------------------------------------------------------------------------
 # Imports
 # ---------------------------------------------------------------------------
-import numpy as np
 import mlx.core as mx
 import mlx.nn as mx_nn
 import mlx.optimizers as mx_opt
+import numpy as np
 from mlx.utils import tree_flatten, tree_unflatten
 
-from vjepa2_core_mlx.training.distributed import init_distributed, broadcast_params
-from vjepa2_core_mlx.training.trainer import make_train_step, ema_update
-from vjepa2_core_mlx.models.vision_transformer import VisionTransformer
 from vjepa2_core_mlx.models.predictor import VisionTransformerPredictor
+from vjepa2_core_mlx.models.vision_transformer import VisionTransformer
+from vjepa2_core_mlx.training.distributed import broadcast_params, init_distributed
+from vjepa2_core_mlx.training.trainer import ema_update, make_train_step
 
 # ---------------------------------------------------------------------------
 # Tiny geometry — matches test_train_step_parity.py / test_overfit_one_batch.py
@@ -76,13 +76,14 @@ _CLIP_SHAPE = (_BATCH, 3, _NUM_FRAMES, _IMG[0], _IMG[1])
 
 # Fixed masks — same on both ranks (context + target patch indices).
 # 32x32 / patch16 -> 4 patches/side -> 2 temporal frames -> 8 total patches.
-_MASKS_ENC_NP = np.array([[0, 2, 4, 6, 7]], dtype="int32")   # (1, 5)
-_MASKS_PRED_NP = np.array([[1, 3, 5]], dtype="int32")          # (1, 3)
+_MASKS_ENC_NP = np.array([[0, 2, 4, 6, 7]], dtype="int32")  # (1, 5)
+_MASKS_PRED_NP = np.array([[1, 3, 5]], dtype="int32")  # (1, 3)
 
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
 
 def _enc_kwargs():
     return dict(
@@ -180,14 +181,14 @@ def _max_cross_rank_param_diff(model, group, rank, world_size):
 # Main
 # ---------------------------------------------------------------------------
 
+
 def main():
     # Step 1: Init distributed.
     group, rank, world_size = init_distributed()
 
     if world_size == 1:
         print(
-            "NOTICE: world_size=1 (not launched via mlx.launch -n 2). "
-            "Real 2-rank check skipped. Exiting 0.",
+            "NOTICE: world_size=1 (not launched via mlx.launch -n 2). Real 2-rank check skipped. Exiting 0.",
             flush=True,
         )
         sys.exit(0)

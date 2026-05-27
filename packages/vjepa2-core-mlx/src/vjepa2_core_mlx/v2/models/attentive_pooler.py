@@ -190,5 +190,5 @@ class AttentiveClassifier(nn.Module):
 
     def __call__(self, x):
         x = self.pooler(x).squeeze(1)  # (B, embed_dim)
-        x = self.linear(x)             # (B, num_classes)
+        x = self.linear(x)  # (B, num_classes)
         return x

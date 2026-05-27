@@ -28,19 +28,16 @@ import pytest
 
 pytest.importorskip("torch")
 
-import torch  # noqa: E402
-
-import mlx.core as mx  # noqa: E402
-
-from _helpers import assert_parity, make_seeded_input  # noqa: E402
+import mlx.core as mx
+import torch
+from _helpers import assert_parity, make_seeded_input  # ty: ignore[unresolved-import]
 
 mx_patch_embed = pytest.importorskip(
     "vjepa2_core_mlx.models.utils.patch_embed",
     reason="MLX patch_embed.py not ported yet",
 )
 
-from vjepa_2_1.models.utils import patch_embed as pt_patch_embed  # noqa: E402
-
+from vjepa_2_1.models.utils import patch_embed as pt_patch_embed  # ty: ignore[unresolved-import]
 
 _PATCH = 16
 _IN_CHANS = 3
@@ -62,13 +59,9 @@ def test_patch_embed_2d_parity(copy_pt_into_mx):
     # (B, C, H, W) channels-first for the PyTorch oracle.
     x_np = make_seeded_input((_B, _IN_CHANS, 64, 64), seed=11)
 
-    pt_pe = pt_patch_embed.PatchEmbed(
-        patch_size=_PATCH, in_chans=_IN_CHANS, embed_dim=_EMBED_DIM
-    )
+    pt_pe = pt_patch_embed.PatchEmbed(patch_size=_PATCH, in_chans=_IN_CHANS, embed_dim=_EMBED_DIM)
     pt_pe.train(False)
-    mx_pe = mx_patch_embed.PatchEmbed(
-        patch_size=_PATCH, in_chans=_IN_CHANS, embed_dim=_EMBED_DIM
-    )
+    mx_pe = mx_patch_embed.PatchEmbed(patch_size=_PATCH, in_chans=_IN_CHANS, embed_dim=_EMBED_DIM)
 
     # proj is Conv2d -> weight needs (O,I,H,W) -> (O,H,W,I) transpose.
     copy_pt_into_mx(pt_pe, mx_pe, conv_ndim_by_key={"proj.weight": 2})

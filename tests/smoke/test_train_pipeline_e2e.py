@@ -53,7 +53,7 @@ _NUM_PATCHES = (_FRAMES_PER_CLIP // _TUBELET) * (_CROP // _PATCH) * (_CROP // _P
 
 # Tiny encoder/predictor config  (mirrors test_overfit_one_batch.py)
 _EMBED_DIM = 64
-_DEPTH_ENC = 12       # must be 12/24/40/48 for MLX ViT
+_DEPTH_ENC = 12  # must be 12/24/40/48 for MLX ViT
 _N_HEADS_ENC = 2
 
 _PRED_EMBED_DIM = 48
@@ -124,8 +124,8 @@ def video_dir(tmp_path_factory):
 
 
 def _build_models():
-    from vjepa2_core_mlx.models.vision_transformer import VisionTransformer
     from vjepa2_core_mlx.models.predictor import VisionTransformerPredictor
+    from vjepa2_core_mlx.models.vision_transformer import VisionTransformer
 
     enc_kwargs = dict(
         img_size=(_CROP, _CROP),
@@ -183,11 +183,11 @@ def test_train_pipeline_e2e(video_dir):
     5. make_train_step + ema_update for _NUM_STEPS iterations
     6. Asserts: all losses finite + loss trends downward
     """
-    from vjepa2_core_mlx.training.data.video_dataset import VideoDataset
-    from vjepa2_core_mlx.training.data.transforms import make_train_transforms
     from vjepa2_core_mlx.training.data.loader import make_dataloader
+    from vjepa2_core_mlx.training.data.transforms import make_train_transforms
+    from vjepa2_core_mlx.training.data.video_dataset import VideoDataset
     from vjepa2_core_mlx.training.masks.multiseq_multiblock3d import MaskCollator
-    from vjepa2_core_mlx.training.trainer import make_train_step, ema_update
+    from vjepa2_core_mlx.training.trainer import ema_update, make_train_step
 
     np.random.seed(0)
 
@@ -230,7 +230,12 @@ def test_train_pipeline_e2e(video_dir):
         tubelet_size=_TUBELET,
     )
     loader = make_dataloader(
-        ds, batch_size=_BATCH, collator=collator, shuffle=True, drop_last=True, seed=7,
+        ds,
+        batch_size=_BATCH,
+        collator=collator,
+        shuffle=True,
+        drop_last=True,
+        seed=7,
     )
 
     # Verify one batch before building models
@@ -300,7 +305,7 @@ def test_train_pipeline_e2e(video_dir):
 
     # Print full loss curve
     print(f"\n  Loss curve: {losses[0]:.4f} → {losses[-1]:.4f}")
-    curve_str = "  [" + ", ".join(f"{l:.4f}" for l in losses) + "]"
+    curve_str = "  [" + ", ".join(f"{loss_val:.4f}" for loss_val in losses) + "]"
     print(curve_str)
 
     # ------------------------------------------------------------------
@@ -318,8 +323,7 @@ def test_train_pipeline_e2e(video_dir):
     last_mean = float(np.mean(losses[-5:]))
     print(f"  mean(first 5) = {first_mean:.4f}  mean(last 5) = {last_mean:.4f}")
     assert last_mean < first_mean, (
-        f"Loss did not trend down over {_NUM_STEPS} steps: "
-        f"mean(first 5)={first_mean:.4f}  mean(last 5)={last_mean:.4f}"
+        f"Loss did not trend down over {_NUM_STEPS} steps: mean(first 5)={first_mean:.4f}  mean(last 5)={last_mean:.4f}"
     )
     print("  Loss trends down — OK")
     print("\n  PASS: full real-video JEPA training pipeline runs on Apple Silicon.")

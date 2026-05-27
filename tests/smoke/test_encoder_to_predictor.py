@@ -29,10 +29,7 @@ _MLX_DIR = Path(
 pytestmark = [
     pytest.mark.smoke,
     pytest.mark.skipif(
-        not (
-            (_MLX_DIR / "encoder.safetensors").exists()
-            and (_MLX_DIR / "predictor.safetensors").exists()
-        ),
+        not ((_MLX_DIR / "encoder.safetensors").exists() and (_MLX_DIR / "predictor.safetensors").exists()),
         reason="converted MLX weights not present locally",
     ),
 ]
@@ -40,21 +37,20 @@ pytestmark = [
 # 1-frame @384px: encoder produces N = 24*24 = 576 tokens.
 _N_ENCODER = 576  # (384//16)^2
 # Predictor num_patches = (64//2)*24*24 = 18432; our masks must be < min(N_ENCODER, num_patches).
-_N_CTX = 8   # context tokens fed to predictor
-_K = 6       # target tokens for predictor to predict
+_N_CTX = 8  # context tokens fed to predictor
+_K = 6  # target tokens for predictor to predict
 
 
 @pytest.mark.smoke
 def test_encoder_to_predictor_shapes_and_finite():
     """Full pipeline: raw frame → encoder → predictor → correct shapes + finite."""
-    from vjepa2_core_mlx.preprocess import make_preprocessor
-
     # --- Load models ---
     # Load encoder from encoder.safetensors only (the directory also contains
     # predictor.safetensors; from_pretrained globs all safetensors which would
     # cause a strict-key mismatch on the encoder model).
     from vjepa2_core_mlx.models.vision_transformer import vit_large_rope
-    from vjepa2_core_mlx.utils.weights import load_split_safetensors, from_pretrained_predictor
+    from vjepa2_core_mlx.preprocess import make_preprocessor
+    from vjepa2_core_mlx.utils.weights import from_pretrained_predictor, load_split_safetensors
 
     enc_weights = load_split_safetensors([_MLX_DIR / "encoder.safetensors"])
     encoder = vit_large_rope(
@@ -100,9 +96,7 @@ def test_encoder_to_predictor_shapes_and_finite():
 
     # --- Shape assertions ---
     # teacher_embed_dim=1664, n_output_distillation=1 → out_embed_dim=1664
-    assert x_pred.shape == (1, _K, 1664), (
-        f"x_pred shape mismatch: expected (1, {_K}, 1664), got {tuple(x_pred.shape)}"
-    )
+    assert x_pred.shape == (1, _K, 1664), f"x_pred shape mismatch: expected (1, {_K}, 1664), got {tuple(x_pred.shape)}"
     assert x_context.shape == (1, _N_CTX, 1664), (
         f"x_context shape mismatch: expected (1, {_N_CTX}, 1664), got {tuple(x_context.shape)}"
     )

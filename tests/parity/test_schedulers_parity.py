@@ -22,7 +22,8 @@ torch = pytest.importorskip("torch")
 
 @pytest.mark.parity
 def test_warmup_cosine_schedule_parity():
-    from src.utils.schedulers import WarmupCosineSchedule as PT_WCS  # via .reference
+    from src.utils.schedulers import WarmupCosineSchedule as PT_WCS  # ty: ignore[unresolved-import]  # via .reference
+
     from vjepa2_core_mlx.training.schedulers import WarmupCosineSchedule as MX_WCS
 
     N = 100
@@ -35,8 +36,7 @@ def test_warmup_cosine_schedule_parity():
     # --- upstream (optimizer-coupled) ---
     dummy_param = torch.zeros(1, requires_grad=True)
     opt = torch.optim.SGD([dummy_param], lr=0.1)
-    pt_sched = PT_WCS(opt, warmup_steps=warmup_steps, start_lr=start_lr,
-                      ref_lr=ref_lr, T_max=T_max, final_lr=final_lr)
+    pt_sched = PT_WCS(opt, warmup_steps=warmup_steps, start_lr=start_lr, ref_lr=ref_lr, T_max=T_max, final_lr=final_lr)
     pt_values = []
     for _ in range(N):
         pt_sched.step()
@@ -44,13 +44,11 @@ def test_warmup_cosine_schedule_parity():
     pt_arr = np.array(pt_values)
 
     # --- MLX (pure function), via .value(step) ---
-    mx_sched = MX_WCS(warmup_steps=warmup_steps, start_lr=start_lr,
-                      ref_lr=ref_lr, T_max=T_max, final_lr=final_lr)
+    mx_sched = MX_WCS(warmup_steps=warmup_steps, start_lr=start_lr, ref_lr=ref_lr, T_max=T_max, final_lr=final_lr)
     mx_value_arr = np.array([mx_sched.value(s) for s in range(1, N + 1)])
 
     # --- MLX, via .step() ---
-    mx_sched2 = MX_WCS(warmup_steps=warmup_steps, start_lr=start_lr,
-                       ref_lr=ref_lr, T_max=T_max, final_lr=final_lr)
+    mx_sched2 = MX_WCS(warmup_steps=warmup_steps, start_lr=start_lr, ref_lr=ref_lr, T_max=T_max, final_lr=final_lr)
     mx_step_arr = np.array([mx_sched2.step() for _ in range(N)])
 
     max_abs_value = float(np.max(np.abs(pt_arr - mx_value_arr)))
@@ -62,7 +60,8 @@ def test_warmup_cosine_schedule_parity():
 
 @pytest.mark.parity
 def test_cosine_wd_schedule_parity():
-    from src.utils.schedulers import CosineWDSchedule as PT_CWD  # via .reference
+    from src.utils.schedulers import CosineWDSchedule as PT_CWD  # ty: ignore[unresolved-import]  # via .reference
+
     from vjepa2_core_mlx.training.schedulers import CosineWDSchedule as MX_CWD
 
     N = 100
@@ -97,7 +96,8 @@ def test_cosine_wd_schedule_parity():
 
 @pytest.mark.parity
 def test_wsd_schedule_parity():
-    from src.utils.schedulers import WSDSchedule as PT_WSD  # via .reference
+    from src.utils.schedulers import WSDSchedule as PT_WSD  # ty: ignore[unresolved-import]  # via .reference
+
     from vjepa2_core_mlx.training.schedulers import WSDSchedule as MX_WSD
 
     N = 100
@@ -111,8 +111,15 @@ def test_wsd_schedule_parity():
     # --- upstream ---
     dummy_param = torch.zeros(1, requires_grad=True)
     opt = torch.optim.SGD([dummy_param], lr=0.1)
-    pt_sched = PT_WSD(opt, warmup_steps=warmup_steps, anneal_steps=anneal_steps,
-                      T_max=T_max, start_lr=start_lr, ref_lr=ref_lr, final_lr=final_lr)
+    pt_sched = PT_WSD(
+        opt,
+        warmup_steps=warmup_steps,
+        anneal_steps=anneal_steps,
+        T_max=T_max,
+        start_lr=start_lr,
+        ref_lr=ref_lr,
+        final_lr=final_lr,
+    )
     pt_values = []
     for _ in range(N):
         pt_sched.step()
@@ -120,13 +127,25 @@ def test_wsd_schedule_parity():
     pt_arr = np.array(pt_values)
 
     # --- MLX via .value(step) ---
-    mx_sched = MX_WSD(warmup_steps=warmup_steps, anneal_steps=anneal_steps,
-                      T_max=T_max, start_lr=start_lr, ref_lr=ref_lr, final_lr=final_lr)
+    mx_sched = MX_WSD(
+        warmup_steps=warmup_steps,
+        anneal_steps=anneal_steps,
+        T_max=T_max,
+        start_lr=start_lr,
+        ref_lr=ref_lr,
+        final_lr=final_lr,
+    )
     mx_value_arr = np.array([mx_sched.value(s) for s in range(1, N + 1)])
 
     # --- MLX via .step() ---
-    mx_sched2 = MX_WSD(warmup_steps=warmup_steps, anneal_steps=anneal_steps,
-                       T_max=T_max, start_lr=start_lr, ref_lr=ref_lr, final_lr=final_lr)
+    mx_sched2 = MX_WSD(
+        warmup_steps=warmup_steps,
+        anneal_steps=anneal_steps,
+        T_max=T_max,
+        start_lr=start_lr,
+        ref_lr=ref_lr,
+        final_lr=final_lr,
+    )
     mx_step_arr = np.array([mx_sched2.step() for _ in range(N)])
 
     max_abs_value = float(np.max(np.abs(pt_arr - mx_value_arr)))

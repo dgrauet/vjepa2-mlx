@@ -105,15 +105,9 @@ class VisionTransformer(nn.Module):
                 in_chans=in_chans,
                 embed_dim=embed_dim,
             )
-            self.num_patches = (
-                (num_frames // tubelet_size)
-                * (img_size[0] // patch_size)
-                * (img_size[1] // patch_size)
-            )
+            self.num_patches = (num_frames // tubelet_size) * (img_size[0] // patch_size) * (img_size[1] // patch_size)
         else:
-            self.patch_embed = PatchEmbed(
-                patch_size=patch_size, in_chans=in_chans, embed_dim=embed_dim
-            )
+            self.patch_embed = PatchEmbed(patch_size=patch_size, in_chans=in_chans, embed_dim=embed_dim)
             self.num_patches = (img_size[0] // patch_size) * (img_size[1] // patch_size)
 
         # Position embedding: None when use_rope=True (already guarded above).
@@ -161,8 +155,7 @@ class VisionTransformer(nn.Module):
         """
         if masks is not None:
             raise NotImplementedError(
-                "masked forward (apply_masks) is not ported; encoder feature "
-                "extraction runs with masks=None."
+                "masked forward (apply_masks) is not ported; encoder feature extraction runs with masks=None."
             )
 
         # Tokenize input

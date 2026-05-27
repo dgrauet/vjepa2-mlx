@@ -41,7 +41,6 @@ Output token ordering (identical to upstream ``proj(x).flatten(2).transpose(1,2)
     of the spatial axes is needed.
 """
 
-import mlx.core as mx
 import mlx.nn as nn
 
 

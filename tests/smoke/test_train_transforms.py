@@ -14,8 +14,7 @@ Run with:
 import numpy as np
 import pytest
 
-from vjepa2_core_mlx.training.data.transforms import make_train_transforms, VideoTransform
-
+from vjepa2_core_mlx.training.data.transforms import make_train_transforms
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -36,15 +35,14 @@ def uint8_clip() -> np.ndarray:
 # Basic shape / dtype / range
 # ---------------------------------------------------------------------------
 
+
 def test_output_shape(uint8_clip):
     """Output must be (C, T, crop_size, crop_size) float32."""
     np.random.seed(0)
     transform = make_train_transforms(crop_size=CROP_SIZE)
     out = transform(uint8_clip)
 
-    assert out.shape == (CLIP_C, CLIP_T, CROP_SIZE, CROP_SIZE), (
-        f"Expected (3, 8, 64, 64), got {out.shape}"
-    )
+    assert out.shape == (CLIP_C, CLIP_T, CROP_SIZE, CROP_SIZE), f"Expected (3, 8, 64, 64), got {out.shape}"
     assert out.dtype == np.float32, f"Expected float32, got {out.dtype}"
 
 
@@ -62,6 +60,7 @@ def test_output_range_plausible(uint8_clip):
 # Determinism under fixed numpy seed
 # ---------------------------------------------------------------------------
 
+
 def test_determinism_under_seed(uint8_clip):
     """Two calls with the same numpy seed must produce identical outputs."""
     transform = make_train_transforms(crop_size=CROP_SIZE)
@@ -73,7 +72,8 @@ def test_determinism_under_seed(uint8_clip):
     out2 = transform(uint8_clip)
 
     np.testing.assert_array_equal(
-        out1, out2,
+        out1,
+        out2,
         err_msg="Outputs differ under identical numpy seed — non-deterministic RNG usage detected",
     )
 
@@ -81,6 +81,7 @@ def test_determinism_under_seed(uint8_clip):
 # ---------------------------------------------------------------------------
 # No-flip / no-augment sanity check
 # ---------------------------------------------------------------------------
+
 
 def test_no_flip_no_augment(uint8_clip):
     """With random_horizontal_flip=False the transform is still valid."""
@@ -93,12 +94,13 @@ def test_no_flip_no_augment(uint8_clip):
 
     assert out.shape == (CLIP_C, CLIP_T, CROP_SIZE, CROP_SIZE)
     assert out.dtype == np.float32
-    assert -3.0 <= out.min() and out.max() <= 3.0
+    assert out.min() >= -3.0 and out.max() <= 3.0
 
 
 # ---------------------------------------------------------------------------
 # Gated features raise NotImplementedError
 # ---------------------------------------------------------------------------
+
 
 def test_auto_augment_raises():
     """auto_augment=True must raise NotImplementedError."""
@@ -116,6 +118,7 @@ def test_reprob_raises():
 # motion_shift variant
 # ---------------------------------------------------------------------------
 
+
 def test_motion_shift_shape(uint8_clip):
     """motion_shift=True must produce the same output shape."""
     np.random.seed(0)
@@ -129,6 +132,7 @@ def test_motion_shift_shape(uint8_clip):
 # ---------------------------------------------------------------------------
 # List-of-frames input
 # ---------------------------------------------------------------------------
+
 
 def test_list_of_frames_input(uint8_clip):
     """A list of (H,W,C) frames should be accepted and produce correct shape."""
