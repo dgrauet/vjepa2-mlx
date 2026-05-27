@@ -128,3 +128,42 @@ def test_multilayer_extraction(cleaned_state_dict):
     pt_model = _build_pt(cleaned_state_dict, out_layers=[5, 11, 17, 23])
     d = _run(pt_model, mlx_model, (1, 3, 4, 384, 384))
     assert d < _THRESH, f"out_layers extraction diverges: max_abs={d:.3e}"
+
+
+# --------------------------------------------------------------------------- #
+# Per-block parity: assert EVERY one of the 24 transformer blocks individually,
+# not just the encoder's final output (shared helpers in _helpers.py). A
+# regression then points at the exact block index instead of just "the encoder".
+# Metric is RELATIVE — see assert_per_block_relative's docstring for why a fixed
+# absolute bound is meaningless on pre-norm activations (~350 magnitude here).
+# --------------------------------------------------------------------------- #
+
+_PERBLOCK_REL_THRESH = 1e-3
+
+_PERBLOCK_SHAPES = [
+    ("image-1f", (1, 3, 1, 384, 384)),  # patch_embed_img path
+    ("video-4f", (1, 3, 4, 384, 384)),  # patch_embed (tubelet) path
+]
+
+
+@pytest.mark.parametrize("label,shape", _PERBLOCK_SHAPES, ids=[s[0] for s in _PERBLOCK_SHAPES])
+def test_per_block_parity(default_pair, label, shape):
+    """Every transformer block's output matches PT within _PERBLOCK_REL_THRESH."""
+    from _helpers import (
+        assert_per_block_relative,
+        capture_mlx_block_outputs,
+        capture_pt_block_outputs,
+    )
+
+    mlx_model, pt_model = default_pair
+    mlx_model.return_hierarchical = pt_model.return_hierarchical = False
+    x_np = np.random.RandomState(0).randn(*shape).astype("float32")
+
+    def run_pt():
+        with torch.no_grad():
+            pt_model(torch.from_numpy(x_np))
+
+    pt_caps = capture_pt_block_outputs(pt_model.blocks, run_pt)
+    mx_caps = capture_mlx_block_outputs(mlx_model, "blocks", lambda: mlx_model(mx.array(x_np)))
+
+    assert_per_block_relative(pt_caps, mx_caps, _PERBLOCK_REL_THRESH, f"2.1-encoder {label}", expect_n=24)

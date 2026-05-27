@@ -174,3 +174,46 @@ def test_real_weight_predictor_parity(mlx_predictor, pt_predictor):
 
     assert max_abs_pred < _THRESH, f"x_pred diverges: max_abs={max_abs_pred:.3e} >= {_THRESH:.0e}"
     assert max_abs_ctx < _THRESH, f"x_context diverges: max_abs={max_abs_ctx:.3e} >= {_THRESH:.0e}"
+
+
+# Per-block relative bound on the predictor's pre-norm activations (see
+# _helpers.assert_per_block_relative). Final predictor_norm masks absolute scale.
+_PERBLOCK_REL_THRESH = 1e-3
+
+
+@pytest.mark.parity
+def test_predictor_per_block_parity(mlx_predictor, pt_predictor):
+    """Every one of the 12 predictor_blocks matches PT individually (relative)."""
+    from _helpers import (
+        assert_per_block_relative,
+        capture_mlx_block_outputs,
+        capture_pt_block_outputs,
+    )
+
+    rng = np.random.RandomState(42)
+    all_indices = rng.choice(_NUM_PATCHES, _N_CTX + _K, replace=False)
+    masks_x_np = all_indices[:_N_CTX].reshape(1, _N_CTX).astype("int32")
+    masks_y_np = all_indices[_N_CTX:].reshape(1, _K).astype("int32")
+    ctx_np = rng.randn(1, _N_CTX, 1024).astype("float32")
+
+    def run_pt():
+        with torch.no_grad():
+            pt_predictor(
+                torch.from_numpy(ctx_np),
+                [torch.from_numpy(masks_x_np)],
+                [torch.from_numpy(masks_y_np)],
+                mod="video",
+            )
+
+    def run_mx():
+        mlx_predictor(
+            mx.array(ctx_np),
+            [mx.array(masks_x_np)],
+            [mx.array(masks_y_np)],
+            mod="video",
+        )
+
+    pt_caps = capture_pt_block_outputs(pt_predictor.predictor_blocks, run_pt)
+    mx_caps = capture_mlx_block_outputs(mlx_predictor, "predictor_blocks", run_mx)
+
+    assert_per_block_relative(pt_caps, mx_caps, _PERBLOCK_REL_THRESH, "2.1-predictor", expect_n=12)

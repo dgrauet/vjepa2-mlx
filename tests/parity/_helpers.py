@@ -163,6 +163,106 @@ def tensor_stats(name: str, t) -> dict:
 
 
 # ---------------------------------------------------------------------------
+# Per-block parity helpers — lock EVERY transformer block individually against
+# the PyTorch reference, not just the model's final output. We instrument the
+# genuine forward on both sides (so patch-embed path, RoPE T/H/W, masks and mode
+# are exactly production) and capture each block's primary output in-flight:
+# PT via register_forward_hook, MLX by transiently wrapping the block list.
+#
+# Metric is RELATIVE (max|pt-mx| / max(|pt|, 1)), NOT absolute: block outputs are
+# PRE-norm activations whose magnitude can reach hundreds (raw N(0,1) input
+# through a trained conv patch-embed); a fixed 1e-3 absolute bound only makes
+# sense AFTER the final LayerNorm. The final norm masks large absolute
+# intermediate divergence, which is exactly why per-block needs its own metric.
+# ---------------------------------------------------------------------------
+
+
+def _primary(out):
+    """Block forwards return either a bare tensor or a ``(x, attn)`` tuple."""
+    return out[0] if isinstance(out, (tuple, list)) else out
+
+
+def capture_pt_block_outputs(pt_blocks, run_forward) -> dict:
+    """Run ``run_forward()`` capturing each PT block's primary output as numpy.
+
+    ``pt_blocks`` is the model's block list (an ``nn.ModuleList``); ``run_forward``
+    is a no-arg callable that performs the actual ``pt_model(...)`` pass.
+    """
+    caps: dict[int, np.ndarray] = {}
+    handles = []
+    for i, blk in enumerate(pt_blocks):
+
+        def _hook(_m, _inp, out, i=i):
+            caps[i] = _primary(out).detach().cpu().float().numpy()
+
+        handles.append(blk.register_forward_hook(_hook))
+    try:
+        run_forward()
+    finally:
+        for h in handles:
+            h.remove()
+    return caps
+
+
+class _MLXBlockRecorder:
+    """Transparent proxy around an MLX block that records its primary output."""
+
+    def __init__(self, blk, idx, store):
+        self._blk, self._idx, self._store = blk, idx, store
+
+    def __call__(self, *args, **kwargs):
+        out = self._blk(*args, **kwargs)
+        self._store[self._idx] = np.array(_primary(out))  # np.array forces eval
+        return out
+
+
+def capture_mlx_block_outputs(mlx_model, blocks_attr: str, run_forward) -> dict:
+    """Run ``run_forward()`` capturing each MLX block's primary output as numpy.
+
+    Transiently replaces ``getattr(mlx_model, blocks_attr)`` (a plain list of
+    block modules) with recorder proxies, then restores it in ``finally`` so the
+    (often module-scoped) model fixture is left untouched for later tests.
+    """
+    caps: dict[int, np.ndarray] = {}
+    real = list(getattr(mlx_model, blocks_attr))
+    setattr(mlx_model, blocks_attr, [_MLXBlockRecorder(b, i, caps) for i, b in enumerate(real)])
+    try:
+        run_forward()
+    finally:
+        setattr(mlx_model, blocks_attr, real)
+    return caps
+
+
+def assert_per_block_relative(pt_caps, mlx_caps, threshold, label, expect_n=None) -> None:
+    """Assert every block's RELATIVE error < ``threshold``; print a full summary.
+
+    rel_i = max|pt_i - mx_i| / max(|pt_i|.max(), 1.0)  (the guard avoids blowing
+    up on a near-zero block). Raises with the list of diverging (block, rel) on
+    failure, so a regression points at the exact block index.
+    """
+    n = len(pt_caps)
+    assert n == len(mlx_caps), f"[{label}] block count mismatch: pt={n} mx={len(mlx_caps)}"
+    if expect_n is not None:
+        assert n == expect_n, f"[{label}] expected {expect_n} blocks, got {n}"
+
+    per_block = []
+    for i in range(n):
+        a, b = pt_caps[i], mlx_caps[i]
+        assert a.shape == b.shape, f"[{label}] block {i} shape pt={a.shape} mx={b.shape}"
+        scale = max(float(np.abs(a).max()), 1.0)
+        per_block.append((i, float(np.abs(a - b).max()) / scale))
+
+    worst_i, worst_rel = max(per_block, key=lambda t: t[1])
+    print(
+        f"\n  [per-block {label}] worst block {worst_i} rel={worst_rel:.3e} "
+        f"(threshold={threshold:.0e}); all {n}: " + " ".join(f"b{i}={m:.1e}" for i, m in per_block)
+    )
+
+    diverged = [(i, m) for i, m in per_block if m >= threshold]
+    assert not diverged, f"per-block[{label}] diverges (relative) at blocks {diverged}"
+
+
+# ---------------------------------------------------------------------------
 # Checkerboard diagnostic helpers — for post-port sanity checks.
 # See common-pitfalls.md #7.
 # ---------------------------------------------------------------------------

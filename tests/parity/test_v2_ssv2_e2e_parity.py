@@ -233,6 +233,38 @@ def test_v2_ssv2_e2e_parity(pt_encoder, pt_classifier, mlx_encoder, mlx_classifi
 
 
 # --------------------------------------------------------------------------- #
+# Per-block parity on the REAL 2.0 ViT-L encoder: assert each of the 24 blocks
+# individually (relative metric), not just the encoder/classifier outputs. The
+# 2.0 block returns a bare tensor (no (x, attn) tuple) -- the shared helpers
+# handle both conventions. See _helpers.assert_per_block_relative for why the
+# bound is relative (pre-norm activations; self.norm masks absolute scale).
+# --------------------------------------------------------------------------- #
+
+_PERBLOCK_REL_THRESH = 1e-3
+
+
+def test_v2_encoder_per_block_parity(pt_encoder, mlx_encoder):
+    """Every one of the 24 V-JEPA 2.0 ViT-L blocks matches PT individually."""
+    from _helpers import (
+        assert_per_block_relative,
+        capture_mlx_block_outputs,
+        capture_pt_block_outputs,
+    )
+
+    rng = np.random.RandomState(42)
+    clip_np = rng.randn(1, 3, 16, 256, 256).astype("float32")
+
+    def run_pt():
+        with torch.no_grad():
+            pt_encoder(_np_to_pt(clip_np))
+
+    pt_caps = capture_pt_block_outputs(pt_encoder.blocks, run_pt)
+    mx_caps = capture_mlx_block_outputs(mlx_encoder, "blocks", lambda: mlx_encoder(mx.array(clip_np)))
+
+    assert_per_block_relative(pt_caps, mx_caps, _PERBLOCK_REL_THRESH, "2.0-encoder", expect_n=24)
+
+
+# --------------------------------------------------------------------------- #
 # Isolation helper -- only called when the main test fails.
 # --------------------------------------------------------------------------- #
 
