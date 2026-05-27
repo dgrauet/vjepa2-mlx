@@ -119,6 +119,7 @@ def make_train_step(
     optimizer: optim.AdamW,
     *,
     loss_exp: float = 1.0,
+    group=None,
 ) -> Callable:
     """Return a callable that runs ONE JEPA training step.
 
@@ -128,6 +129,11 @@ def make_train_step(
         target_encoder: EMA target encoder -- NOT in the grad graph.
         optimizer: ``mlx.optimizers.AdamW`` instance.
         loss_exp: MAE exponent passed to ``jepa_loss`` (default 1.0 = MAE).
+        group: optional ``mx.distributed`` group from ``init_distributed()``.
+            When ``None`` or ``group.size() == 1`` the step is a strict no-op
+            (identical to the single-device path — no communication, no copy).
+            When ``group.size() > 1``, gradients are averaged across all ranks
+            via ``all_reduce_grads`` before the optimizer update.
 
     Returns:
         ``step(clips, masks_enc, masks_pred) -> (loss_scalar, aux_dict)``
@@ -143,6 +149,7 @@ def make_train_step(
     """
     from vjepa2_core_mlx.masks.utils import apply_masks
     from vjepa2_core_mlx.training.loss import jepa_loss
+    from vjepa2_core_mlx.training.distributed import all_reduce_grads
 
     container = _EncoderPredictorContainer(encoder, predictor)
 
@@ -231,6 +238,12 @@ def make_train_step(
         loss_val, grads = _value_and_grad(
             params, clips, masks_enc, masks_pred, h_list
         )
+
+        # Step 1c. Distributed gradient sync: average grads across ranks.
+        # When group is None or world_size == 1 this is a strict no-op
+        # (all_reduce_grads returns grads unchanged — no copy, no communication).
+        if group is not None and group.size() > 1:
+            grads = all_reduce_grads(grads, group)
 
         # Step 2. Optimizer step (upstream lines 723-733)
         optimizer.update(container, grads)
