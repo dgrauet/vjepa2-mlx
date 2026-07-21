@@ -76,7 +76,7 @@ def rotate_queries_or_keys(x, pos):
     y = x.reshape(*x.shape[:-1], -1, 2)
     y1 = y[..., 0]
     y2 = y[..., 1]
-    y = mx.stack((-y2, y1), axis=-1)
+    y = mx.stack([-y2, y1], axis=-1)
     y = y.reshape(*y.shape[:-2], -1)
 
     return (x * emb_cos) + (y * emb_sin)
