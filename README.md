@@ -79,9 +79,10 @@ feats = encoder(clip)   # clip: (B, C, T, H, W) channels-first
 
 Weights are converted from the released Meta checkpoints with the `mlx-forge`
 recipes `vjepa2-vit-l-rope` (2.1 encoder + predictor) and `vjepa2-vitl` (2.0
-encoder + SSv2/Diving48/EK100 probes). A canonical Hugging Face repo id is not
-yet wired in (`DEFAULT_HF_REPO_ID` is `None`); point `from_pretrained` at a
-local converted directory for now.
+encoder + SSv2/Diving48/EK100 probes). `from_pretrained()` defaults to the
+published [`dgrauet/vjepa-2.1-vitl-mlx`](https://huggingface.co/dgrauet/vjepa-2.1-vitl-mlx)
+repo (encoder + predictor, F32); pass a local converted directory or another
+repo id to override.
 
 ## License
 
