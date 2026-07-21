@@ -23,6 +23,75 @@ import mlx.core as mx
 import mlx.nn as nn
 
 
+_ROPE_TABLE_CACHE: dict = {}
+_ROPE_TABLE_CACHE_MAX = 8
+
+
+def _axis_sin_cos(pos, dim, dtype):
+    """Per-axis interleaved sin/cos, exactly as rotate_queries_or_keys built
+    them: omega over dim//2, outer product with per-token pos, then
+    repeat_interleave(2)."""
+    omega = mx.arange(dim // 2, dtype=dtype)
+    omega = omega / (dim / 2.0)
+    omega = 1.0 / 10000**omega
+    freq = pos[..., None] * omega
+    return mx.repeat(mx.sin(freq), 2, axis=-1), mx.repeat(mx.cos(freq), 2, axis=-1)
+
+
+def _fused_rope_tables(axis_positions, axis_dims, head_dim, dtype, cache_key=None):
+    """One (..., N_ctx, head_dim) COS/SIN pair covering every rotated axis
+    segment, with cos=1 / sin=0 on the un-rotated tail so the tail passes
+    through exactly (x*1 + rot*0 == x in fp32).
+
+    Replaces 6 per-block rotate calls + 2 concatenates whose strided copies
+    were 65 % of the encoder's GPU time (smeltr session vjepa2-dogfood);
+    the tables only depend on the grid, so the static-mask path caches them
+    (`cache_key`) across blocks AND forwards.
+    """
+    if cache_key is not None:
+        cached = _ROPE_TABLE_CACHE.get(cache_key)
+        if cached is not None:
+            return cached
+    sins, coss = [], []
+    for pos, dim in zip(axis_positions, axis_dims):
+        s, c = _axis_sin_cos(pos, dim, dtype)
+        sins.append(s)
+        coss.append(c)
+    tail = head_dim - sum(axis_dims)
+    if tail > 0:
+        shape = (*sins[0].shape[:-1], tail)
+        sins.append(mx.zeros(shape, dtype=dtype))
+        coss.append(mx.ones(shape, dtype=dtype))
+    sin = mx.concatenate(sins, axis=-1)
+    cos = mx.concatenate(coss, axis=-1)
+    if cache_key is not None:
+        mx.eval(sin, cos)
+        if len(_ROPE_TABLE_CACHE) >= _ROPE_TABLE_CACHE_MAX:
+            _ROPE_TABLE_CACHE.clear()
+        _ROPE_TABLE_CACHE[cache_key] = (cos, sin)
+    return cos, sin
+
+
+def _apply_fused_rope(x, cos, sin, n_registers, has_cls_first):
+    """Single adjacent-pair rotation over the whole head_dim; cls/register
+    tokens pass through untouched, exactly like rotate_queries_or_keys."""
+    n_cls = 1 if has_cls_first else 0
+    end_ctx = x.shape[-2] - n_registers
+    x_ctx = x[..., n_cls:end_ctx, :]
+    y = x_ctx.reshape(*x_ctx.shape[:-1], -1, 2)
+    y = mx.stack((-y[..., 1], y[..., 0]), axis=-1).reshape(x_ctx.shape)
+    out_ctx = x_ctx * cos + y * sin
+    if n_cls == 0 and n_registers == 0:
+        return out_ctx
+    parts = []
+    if n_cls:
+        parts.append(x[..., :n_cls, :])
+    parts.append(out_ctx)
+    if n_registers:
+        parts.append(x[..., end_ctx:, :])
+    return mx.concatenate(parts, axis=-2)
+
+
 def rotate_queries_or_keys(x, pos, n_registers, has_cls_first):
     B, num_heads, N, D = x.shape
     assert D % 2 == 0, "Embedding dimension must be a multiple of 2 for block matrix rotation"
@@ -228,6 +297,7 @@ class RoPEAttention(nn.Module):
         qkv = qkv.transpose(2, 0, 3, 1, 4)
         q, k, v = qkv[0], qkv[1], qkv[2]
 
+        is_static_positions = mask is None
         if mask is not None:
             mask = mx.repeat(mask[:, None, :], self.num_heads, axis=1)
             d_mask, h_mask, w_mask = self.separate_positions(mask, H_patches, W_patches)
@@ -246,55 +316,36 @@ class RoPEAttention(nn.Module):
             h_mask = h_mask * (self.pretrained_grid_size - 1) / (H_patches - 1)
             w_mask = w_mask * (self.pretrained_grid_size - 1) / (W_patches - 1)
 
-        s = 0
-        qd = rotate_queries_or_keys(
-            q[..., s : s + self.d_dim],
-            pos=d_mask,
-            n_registers=self.n_registers,
-            has_cls_first=self.has_cls_first,
+        # Fused 3D RoPE: one combined COS/SIN table over the whole head_dim
+        # and ONE rotation per q/k, replacing 6 per-axis rotate calls + 2
+        # concatenates whose strided copies were 65 % of the encoder's GPU
+        # time (smeltr session vjepa2-dogfood). Value-identical to the
+        # per-axis path — pinned by tests/smoke/test_rope_fused.py.
+        # Static-position path (mask is None): tables cached per grid,
+        # shared across blocks and forwards.
+        cache_key = None
+        if is_static_positions:
+            cache_key = (
+                "attn_rope",
+                int(d_mask.shape[-1]),
+                float(d_mask[-1].item()) if d_mask.shape[-1] else 0.0,
+                self.d_dim,
+                self.h_dim,
+                self.w_dim,
+                self.head_dim,
+                bool(self.interpolate_rope),
+                None if H_patches is None else int(H_patches),
+                None if W_patches is None else int(W_patches),
+            )
+        cos, sin = _fused_rope_tables(
+            (d_mask, h_mask, w_mask),
+            (self.d_dim, self.h_dim, self.w_dim),
+            self.head_dim,
+            q.dtype,
+            cache_key=cache_key,
         )
-        kd = rotate_queries_or_keys(
-            k[..., s : s + self.d_dim],
-            pos=d_mask,
-            n_registers=self.n_registers,
-            has_cls_first=self.has_cls_first,
-        )
-        s += self.d_dim
-        qh = rotate_queries_or_keys(
-            q[..., s : s + self.h_dim],
-            pos=h_mask,
-            n_registers=self.n_registers,
-            has_cls_first=self.has_cls_first,
-        )
-        kh = rotate_queries_or_keys(
-            k[..., s : s + self.h_dim],
-            pos=h_mask,
-            n_registers=self.n_registers,
-            has_cls_first=self.has_cls_first,
-        )
-        s += self.h_dim
-        qw = rotate_queries_or_keys(
-            q[..., s : s + self.w_dim],
-            pos=w_mask,
-            n_registers=self.n_registers,
-            has_cls_first=self.has_cls_first,
-        )
-        kw = rotate_queries_or_keys(
-            k[..., s : s + self.w_dim],
-            pos=w_mask,
-            n_registers=self.n_registers,
-            has_cls_first=self.has_cls_first,
-        )
-        s += self.w_dim
-
-        if s < self.head_dim:
-            qr = q[..., s:]
-            kr = k[..., s:]
-            q = mx.concatenate([qd, qh, qw, qr], axis=-1)
-            k = mx.concatenate([kd, kh, kw, kr], axis=-1)
-        else:
-            q = mx.concatenate([qd, qh, qw], axis=-1)
-            k = mx.concatenate([kd, kh, kw], axis=-1)
+        q = _apply_fused_rope(q, cos, sin, self.n_registers, self.has_cls_first)
+        k = _apply_fused_rope(k, cos, sin, self.n_registers, self.has_cls_first)
 
         if self.use_sdpa:
             x = mx.fast.scaled_dot_product_attention(q, k, v, scale=self.scale)
