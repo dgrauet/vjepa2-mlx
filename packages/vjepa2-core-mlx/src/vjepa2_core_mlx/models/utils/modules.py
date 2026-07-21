@@ -22,7 +22,6 @@ Modules are dtype-agnostic; the caller is responsible for ``mx.eval``.
 import mlx.core as mx
 import mlx.nn as nn
 
-
 _ROPE_TABLE_CACHE: dict = {}
 _ROPE_TABLE_CACHE_MAX = 8
 
@@ -53,7 +52,7 @@ def _fused_rope_tables(axis_positions, axis_dims, head_dim, dtype, cache_key=Non
         if cached is not None:
             return cached
     sins, coss = [], []
-    for pos, dim in zip(axis_positions, axis_dims):
+    for pos, dim in zip(axis_positions, axis_dims, strict=True):
         s, c = _axis_sin_cos(pos, dim, dtype)
         sins.append(s)
         coss.append(c)
@@ -79,7 +78,7 @@ def _apply_fused_rope(x, cos, sin, n_registers, has_cls_first):
     end_ctx = x.shape[-2] - n_registers
     x_ctx = x[..., n_cls:end_ctx, :]
     y = x_ctx.reshape(*x_ctx.shape[:-1], -1, 2)
-    y = mx.stack((-y[..., 1], y[..., 0]), axis=-1).reshape(x_ctx.shape)
+    y = mx.stack([-y[..., 1], y[..., 0]], axis=-1).reshape(x_ctx.shape)
     out_ctx = x_ctx * cos + y * sin
     if n_cls == 0 and n_registers == 0:
         return out_ctx
@@ -100,9 +99,7 @@ def rotate_queries_or_keys(x, pos, n_registers, has_cls_first):
     start_ctx = n_cls
     end_ctx = N - n_registers
 
-    x_cls = x[..., :n_cls, :] if n_cls else None
     x_ctx = x[..., start_ctx:end_ctx, :]
-    x_reg = x[..., end_ctx:, :] if n_registers > 0 else None
 
     omega = mx.arange(D // 2, dtype=x.dtype)
     omega = omega / (D / 2.0)
@@ -121,17 +118,17 @@ def rotate_queries_or_keys(x, pos, n_registers, has_cls_first):
     y = x_ctx.reshape(*x_ctx.shape[:-1], -1, 2)
     y1 = y[..., 0]
     y2 = y[..., 1]
-    y = mx.stack((-y2, y1), axis=-1)
+    y = mx.stack([-y2, y1], axis=-1)
     y = y.reshape(*y.shape[:-2], -1)
 
     out_ctx = (x_ctx * emb_cos) + (y * emb_sin)
 
     parts = []
     if n_cls:
-        parts.append(x_cls)
+        parts.append(x[..., :n_cls, :])
     parts.append(out_ctx)
     if n_registers:
-        parts.append(x_reg)
+        parts.append(x[..., end_ctx:, :])
     out = mx.concatenate(parts, axis=-2)
 
     return out

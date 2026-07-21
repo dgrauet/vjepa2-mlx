@@ -24,11 +24,9 @@ from vjepa2_core_mlx.models.utils.modules import (
 def _reference_six_rotations(q, dims, masks, n_registers, has_cls):
     """The original call-site sequence, kept as ground truth."""
     s, outs = 0, []
-    for dim, pos in zip(dims, masks):
+    for dim, pos in zip(dims, masks, strict=True):
         outs.append(
-            rotate_queries_or_keys(
-                q[..., s : s + dim], pos=pos, n_registers=n_registers, has_cls_first=has_cls
-            )
+            rotate_queries_or_keys(q[..., s : s + dim], pos=pos, n_registers=n_registers, has_cls_first=has_cls)
         )
         s += dim
     if s < q.shape[-1]:
@@ -72,9 +70,7 @@ def test_fused_equals_six_rotations_exactly(n_registers, has_cls):
     got = _apply_fused(q, cos, sin, n_registers, has_cls)
 
     assert got.shape == want.shape
-    assert np.array_equal(np.array(got), np.array(want)), (
-        f"max abs diff {float(mx.abs(got - want).max())}"
-    )
+    assert np.array_equal(np.array(got), np.array(want)), f"max abs diff {float(mx.abs(got - want).max())}"
 
 
 def test_tables_shape_and_tail():
