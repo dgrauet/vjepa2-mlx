@@ -21,7 +21,7 @@ pytest.importorskip("torch")
 
 import mlx.core as mx
 import torch
-from _helpers import assert_parity, make_seeded_input  # ty: ignore[unresolved-import]
+from _helpers import assert_parity, make_seeded_input
 
 mx_modules = pytest.importorskip(
     "vjepa2_core_mlx.models.utils.modules",

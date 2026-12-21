@@ -21,7 +21,7 @@ pytest.importorskip("torch")
 
 import mlx.core as mx
 import torch
-from _helpers import assert_parity, load_pt_state_into_mx, make_seeded_input  # ty: ignore[unresolved-import]
+from _helpers import assert_parity, load_pt_state_into_mx, make_seeded_input
 from mlx.utils import tree_flatten as mx_tree_flatten
 
 # --------------------------------------------------------------------------- #

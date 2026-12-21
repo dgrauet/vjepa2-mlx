@@ -28,6 +28,7 @@ from __future__ import annotations
 import csv
 import math
 from functools import partial
+from typing import Any
 
 import numpy as np
 import pytest
@@ -127,7 +128,7 @@ def _build_models():
     from vjepa2_core_mlx.models.predictor import VisionTransformerPredictor
     from vjepa2_core_mlx.models.vision_transformer import VisionTransformer
 
-    enc_kwargs = dict(
+    enc_kwargs: dict[str, Any] = dict(
         img_size=(_CROP, _CROP),
         patch_size=_PATCH,
         embed_dim=_EMBED_DIM,
@@ -141,7 +142,7 @@ def _build_models():
         norm_layer=partial(mx_nn.LayerNorm, eps=1e-6),
         modality_embedding=False,
     )
-    pred_kwargs = dict(
+    pred_kwargs: dict[str, Any] = dict(
         img_size=(_CROP, _CROP),
         patch_size=_PATCH,
         embed_dim=_EMBED_DIM,

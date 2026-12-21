@@ -82,7 +82,11 @@ markers = [
 # uv-workspace src layout: put the package source on ty's module-resolution
 # path so first-party `vjepa2_core_mlx.*` imports resolve (not installed).
 [tool.ty.environment]
-extra-paths = ["packages/vjepa2-core-mlx/src"]
+extra-paths = [
+    "packages/vjepa2-core-mlx/src",
+    # pytest puts each test dir on sys.path (rootdir conftest): `from _helpers import ...`
+    "tests/parity",
+]
 
 [tool.coverage.run]
 branch = true

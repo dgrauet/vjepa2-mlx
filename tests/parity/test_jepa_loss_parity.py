@@ -106,6 +106,7 @@ def test_jepa_loss_gradient_parity(loss_exp):
     h_pt = torch.from_numpy(h_np)
     pt_acc = _pt_loss_core([[z_pt]], [[h_pt]], loss_exp)
     pt_acc.backward()
+    assert z_pt.grad is not None
     grad_pt = z_pt.grad.numpy()
 
     # --- MLX gradient ---
