@@ -21,12 +21,8 @@ jobs:
       - run: uvx ruff format --check packages tests
 
   type:
-    # Non-blocking: ty baseline reduced 136 -> 26 (src path configured, untyped
-    # torch/mlx/decord imports + RoPEAttention polymorphism suppressed). The
-    # remaining 26 are mlx-untyped numerics findings left unsuppressed to avoid
-    # masking real bugs. Flip to blocking once `uv run ty check` is clean.
+    # Blocking: `uv run ty check` must report no diagnostics.
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
