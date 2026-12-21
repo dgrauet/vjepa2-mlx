@@ -31,6 +31,7 @@ import os
 import warnings
 from collections.abc import Callable
 from logging import getLogger
+from typing import cast
 
 import numpy as np
 
@@ -96,10 +97,10 @@ class VideoDataset:
 
     def __init__(
         self,
-        data_paths: str | list[str] | list[tuple],
+        data_paths: str | list[str] | list[tuple] | list[list[tuple]],
         datasets_weights: list[float] | None = None,
         frames_per_clip: int = 16,
-        fps: float | None = None,
+        fps: int | None = None,
         dataset_fpcs: list[int] | None = None,
         frame_step: int | None = 4,
         num_clips: int = 1,
@@ -140,7 +141,7 @@ class VideoDataset:
         _is_flat_pairs = len(data_paths) > 0 and isinstance(data_paths[0], (list, tuple))
         if _is_flat_pairs:
             # Treat the whole list as a single dataset of (path, label) pairs.
-            data_paths = [data_paths]
+            data_paths = [cast("list[tuple]", data_paths)]
 
         # Per-dataset frames_per_clip
         if dataset_fpcs is None:
@@ -278,7 +279,7 @@ class VideoDataset:
             return None
 
         label = self.labels[index]
-        clip_indices = [np.arange(start=0, stop=fpc, dtype=np.int32)]
+        clip_indices = [np.arange(0, fpc, dtype=np.int32)]
 
         # Replicate single frame fpc times: (T, H, W, C) — matches upstream repeat
         buffer = np.stack([frame] * fpc, axis=0)  # T H W C
@@ -291,7 +292,7 @@ class VideoDataset:
 
         return buffer, label, clip_indices
 
-    def _loadvideo(self, sample: str, fpc: int) -> tuple[np.ndarray | None, list[np.ndarray] | None]:
+    def _loadvideo(self, sample: str, fpc: int) -> tuple[np.ndarray | list, list[np.ndarray] | None]:
         """Load video frames and compute frame indices.
 
         Replicates ``loadvideo_decord`` from the upstream reference exactly:
@@ -346,6 +347,7 @@ class VideoDataset:
                 fstp = int(self.duration * _video_fps / fpc)
             else:
                 assert self.duration is None
+                assert self.fps is not None
                 fstp = _video_fps // self.fps
 
         assert fstp is not None and fstp > 0

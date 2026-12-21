@@ -339,7 +339,7 @@ class VideoTransform:
             buffer = np.stack([np.asarray(f) for f in buffer], axis=0)
 
         # Ensure float32 and layout (C, T, H, W) — matches upstream permute(3,0,1,2)
-        buffer = buffer.astype(np.float32)  # T H W C
+        buffer = np.asarray(buffer).astype(np.float32)  # T H W C
         buffer = buffer.transpose(3, 0, 1, 2)  # C T H W
 
         # --- Spatial crop + resize ---

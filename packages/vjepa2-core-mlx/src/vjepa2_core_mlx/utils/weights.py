@@ -43,7 +43,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import mlx.core as mx
 
@@ -257,7 +257,7 @@ def load_split_safetensors(
     """
     weights: dict[str, mx.array] = {}
     for path in paths:
-        shard = mx.load(str(path))
+        shard = cast("dict[str, mx.array]", mx.load(str(path)))  # safetensors -> dict
         weights.update(shard)
     return weights
 
@@ -394,8 +394,9 @@ def load_torch_state_dict(
     Returns:
         The model with weights loaded (lazily).
     """
+    raw: dict[str, Any]
     if isinstance(checkpoint, dict):
-        raw = checkpoint
+        raw = cast("dict[str, Any]", checkpoint)
     else:
         # Lazy import: torch is a dev/conversion dependency, not a runtime one.
         import torch
@@ -534,8 +535,9 @@ def load_predictor_torch_state_dict(
     Returns:
         The model with weights loaded (lazily).
     """
+    raw: dict[str, Any]
     if isinstance(checkpoint, dict):
-        raw = checkpoint
+        raw = cast("dict[str, Any]", checkpoint)
     else:
         import torch
 
