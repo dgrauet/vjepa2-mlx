@@ -20,7 +20,7 @@ pytest.importorskip("torch")
 import mlx.core as mx
 import numpy as np
 import torch
-from _helpers import assert_parity, make_seeded_input  # ty: ignore[unresolved-import]
+from _helpers import assert_parity, make_seeded_input
 from mlx.utils import tree_flatten as mx_tree_flatten
 
 v2_mx = pytest.importorskip(
@@ -85,7 +85,7 @@ def test_rotate_queries_or_keys_differs_from_interleave():
     y = x_mx.reshape(*x_mx.shape[:-1], -1, 2)
     y1 = y[..., 0]
     y2 = y[..., 1]
-    y_rot = mx.stack((-y2, y1), axis=-1)
+    y_rot = mx.stack([-y2, y1], axis=-1)
     y_rot = y_rot.reshape(*y_rot.shape[:-2], -1)
     out_interleave = (x_mx * emb_cos_il) + (y_rot * emb_sin_il)
     mx.eval(out_interleave)

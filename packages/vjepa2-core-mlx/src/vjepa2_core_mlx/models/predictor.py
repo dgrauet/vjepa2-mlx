@@ -23,6 +23,7 @@ Notable intentional transposes (math identical, mechanism differs):
 """
 
 from functools import partial
+from typing import cast
 
 import mlx.core as mx
 import mlx.nn as nn
@@ -133,7 +134,7 @@ class VisionTransformerPredictor(nn.Module):
         self.grid_depth = num_frames // self.tubelet_size
         self.use_activation_checkpointing = use_activation_checkpointing
 
-        dpr = [float(x) for x in mx.linspace(0, drop_path_rate, depth).tolist()]
+        dpr = [float(x) for x in cast("list[float]", mx.linspace(0, drop_path_rate, depth).tolist())]
 
         if self.is_video:
             self.num_patches = (num_frames // tubelet_size) * (img_size[0] // patch_size) * (img_size[1] // patch_size)

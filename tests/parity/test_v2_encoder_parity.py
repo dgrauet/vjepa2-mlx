@@ -55,7 +55,7 @@ import mlx.core as mx
 import mlx.nn as mlx_nn
 import torch
 import torch.nn as torch_nn
-from _helpers import (  # ty: ignore[unresolved-import]
+from _helpers import (
     assert_parity,
     make_seeded_input,
     mx_to_np,

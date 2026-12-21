@@ -94,7 +94,7 @@ def copy_pt_into_mx():
             2 for Conv2d (PatchEmbed) and 3 for Conv3d (PatchEmbed3D).
     """
     # Imported lazily so smoke tests (MLX-only) never import torch via this file.
-    from _helpers import load_pt_state_into_mx  # type: ignore
+    from _helpers import load_pt_state_into_mx
 
     def _copy(pt_module, mx_module, conv_ndim_by_key=None):
         conv_ndim_by_key = conv_ndim_by_key or {}

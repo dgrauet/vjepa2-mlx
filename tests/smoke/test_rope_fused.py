@@ -39,7 +39,7 @@ def _apply_fused(x, cos, sin, n_registers, has_cls):
     end_ctx = x.shape[-2] - n_registers
     x_ctx = x[..., n_cls:end_ctx, :]
     y = x_ctx.reshape(*x_ctx.shape[:-1], -1, 2)
-    y = mx.stack((-y[..., 1], y[..., 0]), axis=-1).reshape(x_ctx.shape)
+    y = mx.stack([-y[..., 1], y[..., 0]], axis=-1).reshape(x_ctx.shape)
     out_ctx = x_ctx * cos + y * sin
     parts = []
     if n_cls:

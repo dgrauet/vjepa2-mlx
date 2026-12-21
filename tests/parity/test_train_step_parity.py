@@ -38,7 +38,7 @@ import mlx.nn as mx_nn
 import mlx.optimizers as mx_opt
 import torch.nn as torch_nn
 import torch.nn.functional as F
-from _helpers import make_seeded_input  # ty: ignore[unresolved-import]
+from _helpers import make_seeded_input
 from mlx.utils import tree_flatten, tree_unflatten
 
 # ---------------------------------------------------------------------------
@@ -187,7 +187,7 @@ def _pt_run_step(pt_enc, pt_pred, pt_target, clip_np):
     pt_opt = torch.optim.AdamW(
         list(pt_enc.parameters()) + list(pt_pred.parameters()),
         lr=_LR,
-        betas=_BETAS,
+        betas=list(_BETAS),
         eps=_EPS,
         weight_decay=_WD,
     )
@@ -233,7 +233,7 @@ def _mx_run_step(mx_enc, mx_pred, mx_target, clip_np):
 
     mx_opt_inst = mx_opt.AdamW(
         learning_rate=_LR,
-        betas=_BETAS,
+        betas=list(_BETAS),
         eps=_EPS,
         weight_decay=_WD,
         bias_correction=True,  # matches PyTorch AdamW bias correction

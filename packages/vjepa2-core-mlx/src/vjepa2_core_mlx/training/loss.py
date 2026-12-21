@@ -39,13 +39,14 @@ Both can be added later as keyword flags without changing the core signature.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import cast
 
 import mlx.core as mx
 
 
 def jepa_loss(
-    z_pred: Sequence[Sequence[mx.array]],
-    h: Sequence[Sequence[mx.array]],
+    z_pred: Sequence[Sequence[mx.array]] | Sequence[mx.array],
+    h: Sequence[Sequence[mx.array]] | Sequence[mx.array],
     masks: None = None,
     loss_exp: float = 1.0,
 ) -> mx.array:
@@ -97,12 +98,15 @@ def jepa_loss(
 
     # Handle the flat (single-block) convenience form: list[array] → list[list[array]]
     if len(z_pred) > 0 and not isinstance(z_pred[0], (list, tuple)):
-        z_pred = [z_pred]
-        h = [h]
+        z_blocks = [cast("Sequence[mx.array]", z_pred)]
+        h_blocks = [cast("Sequence[mx.array]", h)]
+    else:
+        z_blocks = cast("Sequence[Sequence[mx.array]]", z_pred)
+        h_blocks = cast("Sequence[Sequence[mx.array]]", h)
 
     loss = mx.array(0.0)
     n = 0
-    for zi, hi in zip(z_pred, h, strict=False):
+    for zi, hi in zip(z_blocks, h_blocks, strict=False):
         for zij, hij in zip(zi, hi, strict=False):
             # Upstream: torch.mean(torch.abs(zij - hij) ** loss_exp) / loss_exp
             loss = loss + mx.mean(mx.abs(zij - hij) ** loss_exp) / loss_exp

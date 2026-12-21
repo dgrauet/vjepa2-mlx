@@ -22,6 +22,7 @@ from __future__ import annotations
 import sys
 from functools import partial
 from pathlib import Path
+from typing import cast
 
 # ---------------------------------------------------------------------------
 # Ensure package src is on sys.path regardless of how the script is invoked.
@@ -164,7 +165,7 @@ def _max_cross_rank_param_diff(model, group, rank, world_size):
     flat = tree_flatten(model.parameters())
     max_diff = 0.0
     for _key, p in flat:
-        p_sum = mx.distributed.all_sum(p, group=group)
+        p_sum = mx.distributed.all_sum(cast(mx.array, p), group=group)
         mx.eval(p_sum)
         if rank == 0:
             expected = world_size * p
@@ -210,7 +211,7 @@ def main():
     # Step 5: Build optimizer and step function with distributed group.
     opt = mx_opt.AdamW(
         learning_rate=_LR,
-        betas=_BETAS,
+        betas=list(_BETAS),
         eps=_EPS,
         weight_decay=_WD,
         bias_correction=True,

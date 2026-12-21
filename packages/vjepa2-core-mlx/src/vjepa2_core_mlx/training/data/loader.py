@@ -201,6 +201,7 @@ class DataLoader:
         single-dataset run), pull clips from it, and convert masks to
         mx.array.
         """
+        assert self.collator is not None  # only called on the collator path
         fpc_collations = self.collator(samples)
 
         if not fpc_collations:
@@ -316,7 +317,7 @@ def init_data(
     batch_size: int,
     frames_per_clip: int = 16,
     frame_step: int | None = 4,
-    fps: float | None = None,
+    fps: int | None = None,
     duration: float | None = None,
     num_clips: int = 1,
     dataset_fpcs: list[int] | None = None,
