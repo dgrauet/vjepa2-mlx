@@ -75,9 +75,14 @@ markers = [
     "distributed: multi-rank tests launched via mlx.launch (requires mlx.launch + a backend)",
 ]
 
-# Strict-mode opt-in for PYTHON_QU003 (intendant). torch is an optional parity
-# dep that ty cannot always resolve; those imports carry `# ty: ignore` inline.
+# Strict-mode opt-in for PYTHON_QU003 (intendant).
 [tool.ty]
+
+# torch is the optional `parity` extra (reference implementation for the parity
+# tests and the PyTorch checkpoint loaders). CI type-checks with `--extra dev`
+# only, so torch may be absent: don't report its imports as unresolved.
+[tool.ty.analysis]
+allowed-unresolved-imports = ["torch", "torch.**"]
 
 # uv-workspace src layout: put the package source on ty's module-resolution
 # path so first-party `vjepa2_core_mlx.*` imports resolve (not installed).
