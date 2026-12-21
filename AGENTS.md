@@ -40,3 +40,12 @@ looks off, suspect a port bug, not numerical drift — isolate the divergent lay
 This repo follows `intendant` governance (`.intendant.toml`, `docs/adr/`). Note:
 the MLX lazy-graph materialization call's substring trips a local security hook —
 alias it as `_eval` or force materialization via `np.array(...)` in tests.
+
+## CI and the macOS runner budget
+
+GitHub's macOS runners are scarce (jobs can queue for hours), so the macOS jobs in
+`.github/workflows/ci.yml` are a final check, not the development loop: run the full
+local gate before pushing and push a pull request once it is ready, not every commit.
+They run on pull requests that change code, and with the full matrix on release PRs,
+weekly and on demand (`gh workflow run CI`); they are skipped on draft PRs, docs-only
+changes and pushes to `main`. Policy: `.github/scripts/ci-plan.sh`.
